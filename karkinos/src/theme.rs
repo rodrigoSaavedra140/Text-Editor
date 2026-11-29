@@ -346,7 +346,6 @@ pub mod type_scale {
     pub const STATUS: f32 = 11.0;
     pub const SECONDARY: f32 = 12.5;
     pub const BODY: f32 = 13.5;
-    pub const TITLE: f32 = 15.0;
     pub const WORDMARK: f32 = 44.0;
 }
 

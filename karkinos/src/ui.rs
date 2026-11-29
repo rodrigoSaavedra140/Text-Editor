@@ -801,38 +801,57 @@ impl EditorApp {
         let cargo_active = self.cargo.panel_open && self.cargo.active_tab != 2;
         let debug_active = self.cargo.panel_open && self.cargo.active_tab == 2;
 
+        // Carapace S5.3: el rail es una placa de 40 px con dos grupos: las
+        // vistas del sidebar arriba y las utilidades (dock, depurador,
+        // opacidad y apariencia) abajo, así no queda una columna vacía.
+        let mut settings_rect: Option<egui::Rect> = None;
         egui::SidePanel::left("activity_bar")
-            .exact_width(44.0)
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
+            .exact_width(RAIL_WIDTH + crate::theme::SEAM)
             .resizable(false)
             .frame(
-                egui::Frame::none()
-                    .fill(theme.title_bar_bg)
-                    .inner_margin(egui::Margin::symmetric(4.0, 8.0)),
+                theme
+                    .plate_frame(
+                        theme.surface_bg,
+                        egui::Margin {
+                            left: crate::theme::SEAM,
+                            right: 0.0,
+                            top: 0.0,
+                            bottom: 0.0,
+                        },
+                    )
+                    .inner_margin(egui::Margin::symmetric(4.0, 6.0)),
             )
             .show(ctx, |ui| {
-                ui.vertical_centered(|ui| {
-                    let tool = |ui: &mut egui::Ui, icon: &str, active: bool| -> egui::Response {
+                let tool = |ui: &mut egui::Ui, icon: &str, active: bool| -> egui::Response {
                         let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(36.0, 36.0), egui::Sense::click());
+                            ui.allocate_exact_size(egui::vec2(RAIL_ITEM, RAIL_ITEM), egui::Sense::click());
                         let hover_t = ui
                             .ctx()
                             .animate_bool_with_time(response.id, response.hovered(), 0.15);
-                        if hover_t > 0.001 {
+                        if active {
                             ui.painter().rect_filled(
                                 rect,
-                                egui::Rounding::same(6.0),
+                                egui::Rounding::same(crate::theme::radius::CONTROL),
+                                theme.elevated_bg,
+                            );
+                        } else if hover_t > 0.001 {
+                            ui.painter().rect_filled(
+                                rect,
+                                egui::Rounding::same(crate::theme::radius::CONTROL),
                                 theme.badge_bg.gamma_multiply(hover_t),
                             );
                         }
-                        if active {
-                            let bar = egui::Rect::from_min_max(
-                                egui::pos2(rect.left(), rect.top() + 6.0),
-                                egui::pos2(rect.left() + 3.0, rect.bottom() - 6.0),
+                        if response.has_focus() {
+                            ui.painter().rect_stroke(
+                                rect.expand(1.0),
+                                egui::Rounding::same(crate::theme::radius::CONTROL),
+                                egui::Stroke::new(2.0_f32, theme.accent),
                             );
-                            ui.painter().rect_filled(bar, 0.0, theme.accent);
                         }
                         let text_color = if active {
-                            theme.text
+                            theme.accent
                         } else {
                             crate::theme::lerp_color(theme.text_muted, theme.text, hover_t)
                         };
@@ -840,11 +859,12 @@ impl EditorApp {
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
                             icon,
-                            egui::FontId::proportional(18.0),
+                            egui::FontId::proportional(16.0),
                             text_color,
                         );
                         response
                     };
+                ui.vertical_centered(|ui| {
 
                     if tool(ui, "📁", explorer_active)
                         .on_hover_text("Explorer")
@@ -882,7 +902,7 @@ impl EditorApp {
                             egui::Align2::CENTER_CENTER,
                             count.to_string(),
                             egui::FontId::proportional(9.0),
-                            theme.text,
+                            theme.on_accent,
                         );
                     }
                     if source_control.clicked() {
@@ -894,12 +914,36 @@ impl EditorApp {
                     {
                         self.open_extensions();
                     }
-                    if tool(ui, "⚡", cargo_active)
-                        .on_hover_text("Cargo Console (Ctrl+`)")
-                        .clicked()
-                    {
-                        self.cargo.panel_open = !self.cargo.panel_open;
+                });
+
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    let settings = tool(ui, "⚙", self.appearance_popup_open)
+                        .on_hover_text("Appearance");
+                    if settings.clicked() {
+                        self.appearance_popup_open = !self.appearance_popup_open;
                     }
+                    settings_rect = Some(settings.rect);
+
+                    let percent = (self.window_opacity * 100.0).round() as u32;
+                    // "◐" no existe en Geist ni en las fuentes de egui: el
+                    // ícono de opacidad se dibuja con trazos (medio disco).
+                    let opacity = tool(ui, "", self.window_opacity < 1.0);
+                    paint_half_disc_icon(
+                        ui.painter(),
+                        opacity.rect.center(),
+                        6.0,
+                        if self.window_opacity < 1.0 { theme.accent } else { theme.text_muted },
+                    );
+                    let opacity = opacity.on_hover_text(format!(
+                        "Window opacity: {percent}% (click to cycle, right-click for the slider)"
+                    ));
+                    if opacity.clicked() {
+                        self.set_window_opacity(next_opacity_preset(self.window_opacity));
+                    }
+                    if opacity.secondary_clicked() {
+                        self.appearance_popup_open = true;
+                    }
+
                     if tool(ui, "🐞", debug_active)
                         .on_hover_text("Debugger")
                         .clicked()
@@ -907,8 +951,50 @@ impl EditorApp {
                         self.cargo.panel_open = true;
                         self.cargo.active_tab = 2;
                     }
+                    if tool(ui, "⚡", cargo_active)
+                        .on_hover_text("Toggle panel (Ctrl+`)")
+                        .clicked()
+                    {
+                        self.cargo.panel_open = !self.cargo.panel_open;
+                    }
                 });
             });
+
+        self.show_appearance_popup(ctx, theme, settings_rect);
+    }
+
+    /// Carapace S5.3: tarjeta de apariencia anclada al botón de ajustes del
+    /// rail. Se cierra con Esc o con un clic fuera de la tarjeta y del botón.
+    fn show_appearance_popup(
+        &mut self,
+        ctx: &egui::Context,
+        theme: &crate::theme::Theme,
+        anchor: Option<egui::Rect>,
+    ) {
+        if !self.appearance_popup_open {
+            return;
+        }
+        let Some(anchor) = anchor else {
+            return;
+        };
+        let area = egui::Area::new(egui::Id::new("appearance_popup"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::LEFT_BOTTOM)
+            .fixed_pos(anchor.right_bottom() + egui::vec2(10.0, 0.0))
+            .show(ctx, |ui| {
+                crate::theme::modal_card_frame(theme).show(ui, |ui| {
+                    self.appearance_controls(ui);
+                });
+            });
+        let clicked_outside = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p))
+        });
+        if clicked_outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.appearance_popup_open = false;
+        }
     }
 
     /// Barra lateral unificada (v0.2.39): muestra el panel lateral izquierdo con
@@ -921,14 +1007,25 @@ impl EditorApp {
         let mut close_panel = false;
 
         egui::SidePanel::left("unified_sidebar_panel")
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
             .resizable(true)
             .default_width(260.0)
             .min_width(200.0)
             .max_width(550.0)
+            // Carapace S5.4: placa del sidebar; al cerrarse desaparece entera.
             .frame(
-                egui::Frame::none()
-                    .fill(theme.surface_bg)
-                    .inner_margin(egui::Margin::same(8.0)),
+                theme
+                    .plate_frame(
+                        theme.surface_bg,
+                        egui::Margin {
+                            left: crate::theme::SEAM,
+                            right: 0.0,
+                            top: 0.0,
+                            bottom: 0.0,
+                        },
+                    )
+                    .inner_margin(egui::Margin::same(10.0)),
             )
             .show(ctx, |ui| match self.sidebar_tab {
                 crate::app::SidebarTab::Explorer => {
@@ -1610,6 +1707,15 @@ impl EditorApp {
         ui.label(egui::RichText::new(status).color(theme.text_muted).size(crate::theme::type_scale::STATUS));
         ui.add_space(2.0);
 
+        // Carapace S6.2: estados vacíos de la búsqueda.
+        if !self.workspace_search.searching
+            && self.workspace_search.error.is_none()
+            && self.workspace_search.results.is_empty()
+        {
+            let (title, subtitle) = search_empty_state(&self.workspace_search.input);
+            crate::ui_components::empty_state(ui, theme, "🔎", &title, subtitle);
+        }
+
         egui::ScrollArea::vertical().show(ui, |ui| {
             for file in &self.workspace_search.results {
                 let expanded = !self.workspace_search.collapsed.contains(&file.path);
@@ -1703,10 +1809,12 @@ impl EditorApp {
             self.filtered_symbols().into_iter().cloned().collect();
 
         if filtered.is_empty() {
-            ui.label(
-                egui::RichText::new("No symbols found in current document")
-                    .color(theme.text_muted)
-                    .size(crate::theme::type_scale::STATUS),
+            crate::ui_components::empty_state(
+                ui,
+                theme,
+                "ƒ",
+                "This file has no symbols",
+                "Functions, types and constants appear here.",
             );
             return;
         }
@@ -2068,14 +2176,26 @@ impl EditorApp {
         let (errors_count, warnings_count) = self.cargo.runner.error_and_warning_counts();
 
         egui::TopBottomPanel::bottom("cargo_panel")
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
             .resizable(true)
             .default_height(200.0)
             .min_height(100.0)
             .max_height(450.0)
+            // Carapace S5.7: el dock es una placa propia, separada del editor
+            // por una costura de 6 px.
             .frame(
-                egui::Frame::none()
-                    .fill(theme.surface_bg)
-                    .stroke(egui::Stroke::new(1.0_f32, theme.border_subtle)),
+                theme
+                    .plate_frame(
+                        theme.surface_bg,
+                        egui::Margin {
+                            left: crate::theme::SEAM,
+                            right: crate::theme::SEAM,
+                            top: crate::theme::SEAM,
+                            bottom: 0.0,
+                        },
+                    )
+                    .inner_margin(egui::Margin::same(8.0)),
             )
             .show(ctx, |ui| {
                 // T1 (v0.2.78): egui persiste el alto del panel a partir del
@@ -2223,7 +2343,13 @@ impl EditorApp {
                 } else if self.cargo.active_tab == 1 {
                     let diags = self.cargo.runner.diagnostics();
                     if diags.is_empty() {
-                        ui.label(egui::RichText::new("No compiler errors or warnings detected.").italics().color(theme.text_muted));
+                        crate::ui_components::empty_state(
+                            ui,
+                            theme,
+                            "✔",
+                            "No problems in open files",
+                            "Run Check or Build to refresh diagnostics.",
+                        );
                     } else {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
@@ -2819,20 +2945,68 @@ impl EditorApp {
     /// donde vas a empezar a escribir. El nombre "Karkinos" ya se
     /// muestra en la barra de título propia, así que acá no hace
     /// falta repetirlo. El tinte se adapta según el tema visual.
-    fn draw_watermark(&self, ui: &egui::Ui, rect: egui::Rect, _theme: &crate::theme::Theme) {
-        let painter = ui.painter();
-        let center = rect.center();
+    /// Carapace S6.1: el editor vacío (sin archivo, sin texto, sin
+    /// cambios) muestra la marca "karkinos", tres acciones y el asterismo de
+    /// Cáncer. Se dibuja DESPUÉS del editor para que las acciones reciban el
+    /// clic; el caret sigue activo y la primera tecla la oculta.
+    fn draw_empty_editor(&mut self, ui: &mut egui::Ui, rect: egui::Rect, theme: &crate::theme::Theme) {
+        let layout = empty_editor_layout(rect);
+        let mut action: Option<EmptyEditorAction> = None;
 
-        if let Some(tex) = &self.logo_texture {
-            let logo_side = (rect.height() * 0.32).min(260.0);
-            let logo_rect = egui::Rect::from_center_size(center, egui::vec2(logo_side, logo_side));
-            let tint = egui::Color32::from_white_alpha(45);
-            painter.image(
-                tex.id(),
-                logo_rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                tint,
-            );
+        ui.allocate_ui_at_rect(
+            egui::Rect::from_min_size(layout.column_origin, egui::vec2(320.0, 260.0)),
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.label(
+                        egui::RichText::new("karkinos")
+                            .font(crate::fonts::mono_bold(ui, crate::theme::type_scale::WORDMARK))
+                            .color(theme.text.gamma_multiply(0.85)),
+                    );
+                    ui.add_space(12.0);
+                    egui::Grid::new("empty_editor_actions")
+                        .num_columns(2)
+                        .spacing(egui::vec2(16.0, 6.0))
+                        .show(ui, |ui| {
+                            for (kind, label, keys) in EMPTY_EDITOR_ACTIONS {
+                                let button = egui::Button::new(
+                                    egui::RichText::new(label)
+                                        .color(theme.text)
+                                        .size(crate::theme::type_scale::BODY),
+                                )
+                                .fill(egui::Color32::TRANSPARENT)
+                                .stroke(egui::Stroke::NONE)
+                                .min_size(egui::vec2(0.0, 28.0));
+                                if ui.add(button).clicked() {
+                                    action = Some(kind);
+                                }
+                                Self::kbd_hint(ui, keys, theme);
+                                ui.end_row();
+                            }
+                        });
+                });
+            },
+        );
+
+        if let Some((stars, links)) = layout.asterism {
+            let painter = ui.painter_at(rect);
+            let line = egui::Stroke::new(1.0_f32, theme.accent.gamma_multiply(0.6));
+            for (a, b) in links {
+                painter.line_segment([stars[a].0, stars[b].0], line);
+            }
+            for (pos, radius) in stars {
+                painter.circle_filled(pos, radius * 2.4, theme.accent.gamma_multiply(0.12));
+                painter.circle_filled(pos, radius, theme.accent);
+            }
+        }
+
+        match action {
+            Some(EmptyEditorAction::OpenFolder) => self.prompt_open_folder(),
+            Some(EmptyEditorAction::FindFile) => {
+                self.apply_file_menu_action(crate::app::FileMenuAction::SearchFiles, None)
+            }
+            Some(EmptyEditorAction::RunCommand) => self.open_command_palette(),
+            None => {}
         }
     }
 
@@ -2842,6 +3016,138 @@ impl EditorApp {
 /// los bordes con transparencia alfa (feathering), para que el logo se
 /// mezcle de forma limpia sin contornos ni bordes cuadrados sobre
 /// cualquier tema visual o color de fondo.
+/// Carapace S6.2: título y subtítulo del estado vacío de la búsqueda.
+pub fn search_empty_state(query: &str) -> (String, &'static str) {
+    if query.trim().is_empty() {
+        ("Type to search across the workspace".to_string(), "Matches from every file show up here.")
+    } else {
+        (format!("No matches for \u{201c}{}\u{201d}", query.trim()), "Try another term or change the filters.")
+    }
+}
+
+/// Carapace S6.1: acciones del editor vacío.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmptyEditorAction {
+    OpenFolder,
+    FindFile,
+    RunCommand,
+}
+
+/// Carapace S6.1: texto y atajo de cada acción del editor vacío.
+pub const EMPTY_EDITOR_ACTIONS: [(EmptyEditorAction, &str, &str); 3] = [
+    (EmptyEditorAction::OpenFolder, "Open folder", "Ctrl+K Ctrl+O"),
+    (EmptyEditorAction::FindFile, "Find a file", "Ctrl+P"),
+    (EmptyEditorAction::RunCommand, "Run a command", "Ctrl+Shift+P"),
+];
+
+/// Carapace S6.1: el estado vacío aparece solo con un buffer sin archivo,
+/// sin texto y sin cambios.
+pub fn show_empty_editor(untitled: bool, empty: bool, dirty: bool) -> bool {
+    untitled && empty && !dirty
+}
+
+/// Carapace S6.1: geometría del editor vacío dentro de la placa.
+pub struct EmptyEditorLayout {
+    /// Esquina superior izquierda de la columna (12 % / 22 % de la placa).
+    pub column_origin: egui::Pos2,
+    /// Estrellas (posición, radio) y uniones del asterismo de Cáncer; `None`
+    /// cuando la placa mide menos de 520 px de ancho.
+    pub asterism: Option<(Vec<(egui::Pos2, f32)>, Vec<(usize, usize)>)>,
+}
+
+/// Carapace S6.1: posiciones relativas reales de las cinco estrellas de
+/// Cáncer (ascensión recta invertida × cos δ, declinación hacia arriba), en
+/// grados respecto de RA 130°, Dec +18°, y su radio según la magnitud.
+/// Orden: Acubens (α), Al Tarf (β), Asellus Australis (δ), Asellus Borealis (γ), Iota (ι).
+const CANCER_STARS: [(f32, f32, f32); 5] = [
+    (-4.40, 6.15, 3.0),
+    (5.58, 8.82, 4.0),
+    (-1.12, -0.15, 3.5),
+    (-0.79, -3.47, 2.5),
+    (-1.60, -10.77, 3.3),
+];
+/// Uniones del dibujo clásico: ι–γ–δ–β y δ–α.
+const CANCER_LINKS: [(usize, usize); 4] = [(4, 3), (3, 2), (2, 1), (2, 0)];
+
+/// Carapace S6.1: calcula la columna de acciones y el asterismo, anclado al
+/// cuadrante inferior derecho y de alto ~45 % de la placa.
+pub fn empty_editor_layout(rect: egui::Rect) -> EmptyEditorLayout {
+    let column_origin = rect.min + egui::vec2(rect.width() * 0.12, rect.height() * 0.22);
+    if rect.width() < 520.0 {
+        return EmptyEditorLayout { column_origin, asterism: None };
+    }
+    let (min_x, max_x, min_y, max_y) = CANCER_STARS.iter().fold(
+        (f32::MAX, f32::MIN, f32::MAX, f32::MIN),
+        |(a, b, c, d), (x, y, _)| (a.min(*x), b.max(*x), c.min(*y), d.max(*y)),
+    );
+    let height = rect.height() * 0.45;
+    let scale = height / (max_y - min_y);
+    let width = (max_x - min_x) * scale;
+    let origin = egui::pos2(
+        rect.right() - rect.width() * 0.14 - width,
+        rect.bottom() - rect.height() * 0.12 - height,
+    );
+    let stars = CANCER_STARS
+        .iter()
+        .map(|(x, y, r)| {
+            (
+                origin + egui::vec2((x - min_x) * scale, (y - min_y) * scale),
+                *r,
+            )
+        })
+        .collect();
+    EmptyEditorLayout {
+        column_origin,
+        asterism: Some((stars, CANCER_LINKS.to_vec())),
+    }
+}
+
+/// Carapace S5.3: ancho de la placa del rail y lado de sus botones.
+const RAIL_WIDTH: f32 = 40.0;
+const RAIL_ITEM: f32 = 32.0;
+
+/// Carapace S5.3: el botón de opacidad del rail recorre 100 % → 85 % → 70 %.
+/// Cualquier otro valor vuelve a 100 %.
+pub fn next_opacity_preset(current: f32) -> f32 {
+    if current > 0.9 {
+        0.85
+    } else if current > 0.75 {
+        0.70
+    } else {
+        1.0
+    }
+}
+
+/// Carapace S5.2: rectángulo del labio de la pestaña activa: el ancho de la
+/// pestaña, desde su borde superior hasta el borde inferior de la franja,
+/// para que se una a la placa del editor sin costura.
+pub fn active_tab_lip_rect(tab: egui::Rect, strip: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(tab.left(), tab.top()), egui::pos2(tab.right(), strip.bottom()))
+}
+
+/// Carapace S5.3: ícono de opacidad: un círculo con la mitad izquierda llena.
+fn paint_half_disc_icon(painter: &egui::Painter, center: egui::Pos2, r: f32, color: egui::Color32) {
+    painter.circle_stroke(center, r, egui::Stroke::new(1.4_f32, color));
+    let steps = 16;
+    let mut points = Vec::with_capacity(steps + 1);
+    for i in 0..=steps {
+        let angle = std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / steps as f32;
+        points.push(center + egui::vec2(angle.cos(), angle.sin()) * r);
+    }
+    painter.add(egui::Shape::convex_polygon(points, color, egui::Stroke::NONE));
+}
+
+/// Carapace S2: pinta el sustrato en la capa de fondo. Maximizada o en
+/// pantalla completa la ventana no lleva esquinas redondeadas.
+fn paint_substrate(ctx: &egui::Context, theme: &crate::theme::Theme) {
+    let square = ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    });
+    let rounding = if square { 0.0 } else { crate::theme::radius::WINDOW };
+    ctx.layer_painter(egui::LayerId::background())
+        .rect_filled(ctx.screen_rect(), rounding, theme.substrate);
+}
+
 /// Carapace S4: aviso bajo el control de opacidad. En WSLg la transparencia
 /// depende del compositor de Windows y puede no verse.
 pub fn appearance_opacity_hint(wsl: bool) -> &'static str {
@@ -3296,6 +3602,11 @@ impl eframe::App for EditorApp {
 
         let theme = self.theme();
 
+        // Carapace S2/S5: el sustrato cubre toda la ventana; las placas
+        // flotan encima y las costuras de 6 px lo dejan ver. Con la ventana
+        // sin maximizar, las esquinas se redondean (12 px).
+        paint_substrate(ctx, &theme);
+
         // Le sacamos la decoración nativa a la ventana (ver main()),
         // así que esta barra ocupa exactamente el lugar donde antes
         // estaba la barra nativa del sistema operativo — con nuestro
@@ -3306,8 +3617,11 @@ impl eframe::App for EditorApp {
         // temas viven en la franja de pestañas. Toda la barra arrastra la
         // ventana y el doble clic la maximiza.
         egui::TopBottomPanel::top("custom_title_bar")
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
             .exact_height(crate::title_bar::TITLE_BAR_HEIGHT)
-            .frame(egui::Frame::none().fill(theme.surface_bg))
+            // Carapace S5.1: zona de título sobre el sustrato, sin relleno.
+            .frame(egui::Frame::none())
             .show(ctx, |ui| {
                 let bar_rect = ui.max_rect();
                 let drag_response =
@@ -3415,24 +3729,202 @@ impl eframe::App for EditorApp {
 
         draw_resize_handles(ctx);
 
+        // UI-4 (v0.2.22): barra de estado refinada de 22 px con micro-píldoras e indicadores claros.
+        egui::TopBottomPanel::bottom("status")
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
+            .exact_height(crate::title_bar::STATUS_BAR_HEIGHT)
+            // Carapace S5.8: la barra de estado vive en la costura inferior,
+            // directamente sobre el sustrato.
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(crate::theme::SEAM, 0.0)))
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.add_space(4.0);
+
+                    // Indicador de guardado / dirty
+                    if self.doc.dirty {
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new("Modified ●").color(theme.accent).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+                    } else {
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new("Saved").color(theme.success).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+                    }
+
+                    // F8 (Roadmap v0.2.35): rama actual del repo.
+                    if let Some(branch) = &self.git_status.branch {
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new(format!("git: {branch}"))
+                                .color(theme.seam_text)
+                                .size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+                    }
+
+                    // UI-8 (v0.2.38): chip cliqueable del minimap.
+                    let map_color = if self.editor_state.show_minimap {
+                        theme.accent
+                    } else {
+                        theme.seam_text
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("MAP").color(map_color).size(crate::theme::type_scale::STATUS),
+                            )
+                            .fill(theme.badge_bg)
+                            .rounding(egui::Rounding::same(4.0)),
+                        )
+                        .on_hover_text("Toggle Minimap (Ctrl+Shift+M)")
+                        .clicked()
+                    {
+                        self.toggle_minimap();
+                    }
+
+                    let path_str = self
+                        .doc
+                        .current_file
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "(unsaved)".to_string());
+                    crate::title_bar::status_pill(
+                        ui,
+                        egui::RichText::new(&path_str).color(theme.text).size(crate::theme::type_scale::STATUS),
+                        &theme,
+                    );
+
+                    crate::title_bar::status_pill(
+                        ui,
+                        egui::RichText::new(format!(
+                            "Ln {}, Col {}",
+                            self.editor_state.cursor_line + 1,
+                            self.editor_state.cursor_col + 1
+                        ))
+                        .color(theme.seam_text)
+                        .size(crate::theme::type_scale::STATUS),
+                        &theme,
+                    );
+
+                    crate::title_bar::status_pill(
+                        ui,
+                        egui::RichText::new(format_size(self.doc.view_bytes))
+                            .color(theme.seam_text)
+                            .size(crate::theme::type_scale::STATUS),
+                        &theme,
+                    );
+
+                    if self.doc.external_changed && !self.doc.dirty && self.doc.save_progress.is_none() {
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new("⚠ Changed on disk")
+                                .color(theme.warning)
+                                .size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+                        if ui.small_button("Reload").clicked() {
+                            self.reload();
+                        }
+                    }
+
+                    if !self.doc.status.is_empty() {
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new(&self.doc.status).color(theme.text).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+                    }
+
+                    // Grupo alineado a la derecha
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(4.0);
+
+                        // Encoding
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new("UTF-8").color(theme.seam_text).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+
+                        // Line Ending
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new(self.doc.line_ending.as_str()).color(theme.seam_text).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+
+                        // Language badge
+                        let lang = self.current_language();
+                        let lang_badge = match lang {
+                            crate::syntax::Language::Rust => "Rust 2021".to_string(),
+                            crate::syntax::Language::JavaScript => format!("JS {}", lang.name()),
+                            crate::syntax::Language::Html => format!("🌐 {}", lang.name()),
+                            crate::syntax::Language::Css => format!("🎨 {}", lang.name()),
+                            crate::syntax::Language::Java => format!("☕ {}", lang.name()),
+                            crate::syntax::Language::Json => format!("{{ }} {}", lang.name()),
+                            crate::syntax::Language::Markdown => format!("📝 {}", lang.name()),
+                            crate::syntax::Language::Sql => format!("🗄 {}", lang.name()),
+                            _ => format!("📄 {}", lang.name()),
+                        };
+                        crate::title_bar::status_pill(
+                            ui,
+                            egui::RichText::new(lang_badge).color(theme.text).size(crate::theme::type_scale::STATUS),
+                            &theme,
+                        );
+
+                        // LSP Status pill
+                        if lang == crate::syntax::Language::Rust {
+                            let (lsp_text, lsp_color) = if self.lsp.client.is_some() {
+                                ("● LSP Ready", theme.success)
+                            } else {
+                                ("LSP Off", theme.seam_text)
+                            };
+                            crate::title_bar::status_pill(
+                                ui,
+                                egui::RichText::new(lsp_text).color(lsp_color).size(crate::theme::type_scale::STATUS),
+                                &theme,
+                            );
+                        }
+                    });
+                });
+            });
+
+        // S2: barra de búsqueda justo arriba de la barra de estado.
+        self.show_find_bar(ctx);
+        // S1 (Rust IDE): panel inferior de ejecución y diagnósticos de Cargo (F7 / F5 / Ctrl+`).
+        self.show_cargo_panel(ctx, &theme);
+        // Barra lateral unificada (v0.2.39): actividad y panel lateral compartido.
+        self.show_activity_bar(ctx, &theme);
+        self.show_sidebar_panel(ctx, &theme);
+
+        // Carapace S5.2: la franja de pestañas se arma después de los paneles
+        // laterales para que ocupe solo el ancho de la placa del editor y la
+        // pestaña activa caiga justo sobre ella.
         // UI-2 (v0.2.20): Tier 2 — franja de pestañas y breadcrumb (30 px).
         // Menú File a la izquierda (abrir/guardar, búsqueda y temas);
         // breadcrumb del archivo activo a la derecha. Pestaña activa: fondo
         // del canvas, acento inferior de 2 px y nombre en negrita; las
         // inactivas quedan transparentes y en gris.
         egui::TopBottomPanel::top("tab_bar")
+            // Carapace: las costuras separan las placas; sin líneas de egui.
+            .show_separator_line(false)
             .exact_height(crate::title_bar::TAB_STRIP_HEIGHT)
-            .frame(egui::Frame::none().fill(theme.surface_bg))
+            // Carapace S5.2: zona de pestañas sobre el sustrato, sin relleno;
+            // queda alineada sobre la placa del editor.
+            .frame(egui::Frame::none().outer_margin(egui::Margin {
+                left: crate::theme::SEAM,
+                right: crate::theme::SEAM,
+                top: 0.0,
+                bottom: 0.0,
+            }))
             .show(ctx, |ui| {
                 let strip = ui.max_rect();
-                // Separador inferior de 1 px.
-                ui.painter().line_segment(
-                    [
-                        egui::pos2(strip.left(), strip.bottom() - 0.5),
-                        egui::pos2(strip.right(), strip.bottom() - 0.5),
-                    ],
-                    egui::Stroke::new(1.0_f32, theme.border_subtle),
-                );
 
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -3533,14 +4025,13 @@ impl eframe::App for EditorApp {
                             tab.display_title()
                         };
                         let dirty = is_active && self.doc.dirty;
-                        let text_color = if is_active { theme.text } else { theme.text_muted };
+                        let text_color = if is_active { theme.text } else { theme.seam_text };
                         let tab_rounding = egui::Rounding { nw: 6.0, ne: 6.0, sw: 0.0, se: 0.0 };
 
                         // Reservamos el slot del hover antes del contenido: se pinta
                         // debajo del texto cuando ya conocemos el rectángulo.
                         let hover_slot = ui.painter().add(egui::Shape::Noop);
                         let tab_frame = egui::Frame::none()
-                            .fill(if is_active { theme.bg } else { egui::Color32::TRANSPARENT })
                             .inner_margin(egui::Margin::symmetric(10.0, 4.0))
                             .rounding(tab_rounding);
 
@@ -3574,7 +4065,7 @@ impl eframe::App for EditorApp {
                                 let x_color = if x_response.hovered() {
                                     theme.danger
                                 } else {
-                                    theme.text_muted
+                                    theme.seam_text
                                 };
                                 let x_center = x_rect.center();
                                 let h = 4.5;
@@ -3601,13 +4092,23 @@ impl eframe::App for EditorApp {
 
                         let tab_rect = tab_response.response.rect;
                         if is_active {
-                            ui.painter().rect_filled(
-                                egui::Rect::from_min_max(
-                                    egui::pos2(tab_rect.left(), tab_rect.bottom() - 2.0),
-                                    tab_rect.right_bottom(),
-                                ),
-                                0.0,
-                                theme.accent,
+                            // Carapace S5.2: la pestaña activa es un labio de la
+                            // placa del editor: mismo relleno, baja hasta el borde
+                            // de la franja sin costura y lleva el acento arriba.
+                            let lip = active_tab_lip_rect(tab_rect, strip);
+                            ui.painter().set(
+                                hover_slot,
+                                egui::Shape::Vec(vec![
+                                    egui::Shape::rect_filled(lip, tab_rounding, theme.bg),
+                                    egui::Shape::rect_filled(
+                                        egui::Rect::from_min_max(
+                                            lip.left_top() + egui::vec2(4.0, 0.0),
+                                            egui::pos2(lip.right() - 4.0, lip.top() + 2.0),
+                                        ),
+                                        egui::Rounding::same(1.0),
+                                        theme.accent,
+                                    ),
+                                ]),
                             );
                         } else if ui.rect_contains_pointer(tab_rect) {
                             ui.painter().set(
@@ -3620,7 +4121,7 @@ impl eframe::App for EditorApp {
                     // Nueva pestaña: botón redondo y discreto.
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new("+").color(theme.text_muted))
+                            egui::Button::new(egui::RichText::new("+").color(theme.seam_text))
                                 .fill(egui::Color32::TRANSPARENT)
                                 .rounding(egui::Rounding::same(10.0))
                                 .min_size(egui::vec2(22.0, 22.0)),
@@ -3646,7 +4147,7 @@ impl eframe::App for EditorApp {
                             }
                             None => "Untitled".to_string(),
                         };
-                        ui.label(egui::RichText::new(crumb).color(theme.text_muted).size(crate::theme::type_scale::SECONDARY));
+                        ui.label(egui::RichText::new(crumb).color(theme.seam_text).size(crate::theme::type_scale::SECONDARY));
                     });
 
                     if let Some(idx) = switch_to {
@@ -3661,191 +4162,38 @@ impl eframe::App for EditorApp {
         // Dropdown con el listado de carpetas/archivos
         self.show_picker_popup(ctx);
 
-        // UI-4 (v0.2.22): barra de estado refinada de 22 px con micro-píldoras e indicadores claros.
-        egui::TopBottomPanel::bottom("status")
-            .exact_height(crate::title_bar::STATUS_BAR_HEIGHT)
-            .frame(
-                egui::Frame::none()
-                    .fill(theme.surface_bg)
-                    .stroke(egui::Stroke::new(1.0_f32, theme.border_subtle)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.add_space(4.0);
-
-                    // Indicador de guardado / dirty
-                    if self.doc.dirty {
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new("Modified ●").color(theme.accent).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-                    } else {
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new("Saved").color(theme.success).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-                    }
-
-                    // F8 (Roadmap v0.2.35): rama actual del repo.
-                    if let Some(branch) = &self.git_status.branch {
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new(format!("git: {branch}"))
-                                .color(theme.text_muted)
-                                .size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-                    }
-
-                    // UI-8 (v0.2.38): chip cliqueable del minimap.
-                    let map_color = if self.editor_state.show_minimap {
-                        theme.accent
-                    } else {
-                        theme.text_muted
-                    };
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new("MAP").color(map_color).size(crate::theme::type_scale::STATUS),
-                            )
-                            .fill(theme.badge_bg)
-                            .rounding(egui::Rounding::same(4.0)),
-                        )
-                        .on_hover_text("Toggle Minimap (Ctrl+Shift+M)")
-                        .clicked()
-                    {
-                        self.toggle_minimap();
-                    }
-
-                    let path_str = self
-                        .doc
-                        .current_file
-                        .as_ref()
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "(unsaved)".to_string());
-                    crate::title_bar::status_pill(
-                        ui,
-                        egui::RichText::new(&path_str).color(theme.text).size(crate::theme::type_scale::STATUS),
-                        &theme,
-                    );
-
-                    crate::title_bar::status_pill(
-                        ui,
-                        egui::RichText::new(format!(
-                            "Ln {}, Col {}",
-                            self.editor_state.cursor_line + 1,
-                            self.editor_state.cursor_col + 1
-                        ))
-                        .color(theme.text_muted)
-                        .size(crate::theme::type_scale::STATUS),
-                        &theme,
-                    );
-
-                    crate::title_bar::status_pill(
-                        ui,
-                        egui::RichText::new(format_size(self.doc.view_bytes))
-                            .color(theme.text_muted)
-                            .size(crate::theme::type_scale::STATUS),
-                        &theme,
-                    );
-
-                    if self.doc.external_changed && !self.doc.dirty && self.doc.save_progress.is_none() {
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new("⚠ Changed on disk")
-                                .color(theme.warning)
-                                .size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-                        if ui.small_button("Reload").clicked() {
-                            self.reload();
-                        }
-                    }
-
-                    if !self.doc.status.is_empty() {
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new(&self.doc.status).color(theme.text).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-                    }
-
-                    // Grupo alineado a la derecha
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(4.0);
-
-                        // Encoding
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new("UTF-8").color(theme.text_muted).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-
-                        // Line Ending
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new(self.doc.line_ending.as_str()).color(theme.text_muted).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-
-                        // Language badge
-                        let lang = self.current_language();
-                        let lang_badge = match lang {
-                            crate::syntax::Language::Rust => "Rust 2021".to_string(),
-                            crate::syntax::Language::JavaScript => format!("JS {}", lang.name()),
-                            crate::syntax::Language::Html => format!("🌐 {}", lang.name()),
-                            crate::syntax::Language::Css => format!("🎨 {}", lang.name()),
-                            crate::syntax::Language::Java => format!("☕ {}", lang.name()),
-                            crate::syntax::Language::Json => format!("{{ }} {}", lang.name()),
-                            crate::syntax::Language::Markdown => format!("📝 {}", lang.name()),
-                            crate::syntax::Language::Sql => format!("🗄 {}", lang.name()),
-                            _ => format!("📄 {}", lang.name()),
-                        };
-                        crate::title_bar::status_pill(
-                            ui,
-                            egui::RichText::new(lang_badge).color(theme.text).size(crate::theme::type_scale::STATUS),
-                            &theme,
-                        );
-
-                        // LSP Status pill
-                        if lang == crate::syntax::Language::Rust {
-                            let (lsp_text, lsp_color) = if self.lsp.client.is_some() {
-                                ("● LSP Ready", theme.success)
-                            } else {
-                                ("LSP Off", theme.text_muted)
-                            };
-                            crate::title_bar::status_pill(
-                                ui,
-                                egui::RichText::new(lsp_text).color(lsp_color).size(crate::theme::type_scale::STATUS),
-                                &theme,
-                            );
-                        }
-                    });
-                });
-            });
-
-        // S2: barra de búsqueda justo arriba de la barra de estado.
-        self.show_find_bar(ctx);
-        // S1 (Rust IDE): panel inferior de ejecución y diagnósticos de Cargo (F7 / F5 / Ctrl+`).
-        self.show_cargo_panel(ctx, &theme);
-        // Barra lateral unificada (v0.2.39): actividad y panel lateral compartido.
-        self.show_activity_bar(ctx, &theme);
-        self.show_sidebar_panel(ctx, &theme);
 
         // Sin márgenes propios: así el área de texto puede ocupar
         // el panel central entero, sin ese borde gris alrededor.
+        // Carapace S5.5: la placa del editor, con costura a los lados. Las
+        // esquinas superiores quedan rectas bajo el labio de la pestaña.
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(theme.bg))
+            .frame(
+                egui::Frame::none()
+                    .fill(theme.bg)
+                    .rounding(egui::Rounding {
+                        nw: 0.0,
+                        ne: 0.0,
+                        sw: crate::theme::radius::PLATE,
+                        se: crate::theme::radius::PLATE,
+                    })
+                    .outer_margin(egui::Margin {
+                        left: crate::theme::SEAM,
+                        right: crate::theme::SEAM,
+                        top: 0.0,
+                        bottom: 0.0,
+                    }),
+            )
             .show(ctx, |ui| {
                 // Fondo minimalista con el logo, SOLO mientras el
                 // buffer está vacío — apenas empezás a escribir,
                 // desaparece (queda "detrás" del cursor).
-                if self.doc.is_empty_buffer() {
-                    self.draw_watermark(ui, ui.max_rect(), &theme);
-                }
+                let plate_rect = ui.max_rect();
+                let show_empty_state = show_empty_editor(
+                    self.doc.current_file.is_none(),
+                    self.doc.is_empty_buffer(),
+                    self.doc.dirty,
+                );
 
                 // Editor propio (ver editor_widget.rs): dibuja SOLO
                 // las líneas visibles en vez de relayoutear el texto
@@ -3866,6 +4214,9 @@ impl eframe::App for EditorApp {
                 // F5 (Roadmap v0.2.31): uno o dos paneles, con su propio
                 // cursor y scroll sobre el mismo buffer.
                 let response = self.show_editor_panes(ui, &theme);
+                if show_empty_state {
+                    self.draw_empty_editor(ui, plate_rect, &theme);
+                }
                 // S10: el Ctrl+Scroll zoomea DIRECTO en el EditorState
                 // mientras dibuja; escribo el resultado de vuelta en
                 // App (fuente de verdad) y aviso en la barra de estado.
@@ -4076,6 +4427,74 @@ mod tests {
             (en_diagnostics - en_debugger).abs() <= 1.0,
             "el alto debe ser el mismo en las tres pestañas: diagnostics {en_diagnostics}, debugger {en_debugger}"
         );
+    }
+
+    /// Carapace S6.2: la búsqueda vacía invita a escribir; sin resultados
+    /// nombra la consulta.
+    #[test]
+    fn estado_vacio_de_busqueda() {
+        assert_eq!(search_empty_state("  ").0, "Type to search across the workspace");
+        assert_eq!(search_empty_state("foo").0, "No matches for \u{201c}foo\u{201d}");
+    }
+
+    /// Carapace S6.1: el estado vacío solo aparece sin archivo, sin texto y
+    /// sin cambios.
+    #[test]
+    fn estado_vacio_solo_en_buffer_sin_titulo_vacio_y_limpio() {
+        assert!(show_empty_editor(true, true, false));
+        assert!(!show_empty_editor(false, true, false), "con archivo abierto no");
+        assert!(!show_empty_editor(true, false, false), "con texto no");
+        assert!(!show_empty_editor(true, true, true), "con cambios no");
+    }
+
+    /// Carapace S6.1: la columna arranca al 12 % / 22 % de la placa y el
+    /// asterismo de cinco estrellas queda dentro de la placa, en el
+    /// cuadrante inferior derecho, con ~45 % de alto.
+    #[test]
+    fn asterismo_de_cancer_en_el_cuadrante_inferior_derecho() {
+        let plate = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(1000.0, 800.0));
+        let layout = empty_editor_layout(plate);
+        assert_eq!(layout.column_origin, egui::pos2(220.0, 226.0));
+        let (stars, links) = layout.asterism.expect("hay espacio para el asterismo");
+        assert_eq!(stars.len(), 5);
+        assert_eq!(links, vec![(4, 3), (3, 2), (2, 1), (2, 0)]);
+        let top = stars.iter().map(|(p, _)| p.y).fold(f32::MAX, f32::min);
+        let bottom = stars.iter().map(|(p, _)| p.y).fold(f32::MIN, f32::max);
+        assert!(((bottom - top) - 360.0).abs() < 0.5, "alto del 45 %: {}", bottom - top);
+        for (pos, _) in &stars {
+            assert!(plate.contains(*pos));
+            assert!(pos.x > plate.center().x, "a la derecha");
+        }
+        assert!(bottom > plate.center().y, "llega a la mitad inferior");
+    }
+
+    /// Carapace S6.1: en una placa de menos de 520 px solo quedan las acciones.
+    #[test]
+    fn asterismo_se_oculta_en_placas_angostas() {
+        let plate = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(519.0, 600.0));
+        assert!(empty_editor_layout(plate).asterism.is_none());
+    }
+
+    /// Carapace S5.3: el botón de opacidad del rail recorre 100 → 85 → 70 → 100.
+    #[test]
+    fn preset_de_opacidad_cicla_100_85_70() {
+        assert_eq!(next_opacity_preset(1.0), 0.85);
+        assert_eq!(next_opacity_preset(0.85), 0.70);
+        assert_eq!(next_opacity_preset(0.70), 1.0);
+        assert_eq!(next_opacity_preset(0.55), 1.0, "un valor fuera del ciclo vuelve a 100 %");
+    }
+
+    /// Carapace S5.2: el labio de la pestaña activa baja hasta el borde de
+    /// la franja para unirse a la placa del editor.
+    #[test]
+    fn labio_de_pestana_llega_al_borde_de_la_franja() {
+        let strip = egui::Rect::from_min_max(egui::pos2(0.0, 36.0), egui::pos2(800.0, 66.0));
+        let tab = egui::Rect::from_min_max(egui::pos2(40.0, 40.0), egui::pos2(140.0, 62.0));
+        let lip = active_tab_lip_rect(tab, strip);
+        assert_eq!(lip.left(), 40.0);
+        assert_eq!(lip.right(), 140.0);
+        assert_eq!(lip.top(), 40.0);
+        assert_eq!(lip.bottom(), 66.0);
     }
 
     /// Carapace S4: el aviso de opacidad menciona el compositor y en WSLg

@@ -82,10 +82,12 @@ impl EditorApp {
         ui.separator();
 
         if self.git_ui.entries.is_empty() {
-            ui.label(
-                egui::RichText::new("No changes")
-                    .color(theme.text_muted)
-                    .size(crate::theme::type_scale::STATUS),
+            crate::ui_components::empty_state(
+                ui,
+                theme,
+                "✔",
+                "Working tree clean",
+                "Changes you make show up here.",
             );
         } else {
             let mut open_path: Option<std::path::PathBuf> = None;

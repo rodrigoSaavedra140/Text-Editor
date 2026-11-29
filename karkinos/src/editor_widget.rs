@@ -2423,7 +2423,18 @@ pub fn show(
     let gutter_rect =
         egui::Rect::from_min_max(rect.min, egui::pos2(rect.left() + gutter_w, rect.max.y));
     let gutter_painter = ui.painter_at(gutter_rect);
-    gutter_painter.rect_filled(gutter_rect, 0.0, theme.gutter_bg);
+    // Carapace S5.5: si el gutter comparte el relleno de la placa no se
+    // repinta (respeta las esquinas redondeadas); lo separa una línea de 1 px.
+    if theme.gutter_bg != theme.bg {
+        gutter_painter.rect_filled(gutter_rect, 0.0, theme.gutter_bg);
+    }
+    gutter_painter.line_segment(
+        [
+            egui::pos2(gutter_rect.right() - 0.5, gutter_rect.top()),
+            egui::pos2(gutter_rect.right() - 0.5, gutter_rect.bottom()),
+        ],
+        egui::Stroke::new(1.0_f32, theme.edge_dark),
+    );
 
     // S3 (Etapa 2): matching de delimitadores () [] {} bajo el cursor
     let bracket_match = if has_focus && sel.is_none() {

@@ -187,6 +187,8 @@ pub struct EditorApp {
     pub applied_opacity: Option<f32>,
     // Carapace S7: sin animaciones cuando está activo (`reduce_motion`).
     pub reduce_motion: bool,
+    // Carapace S5.3: tarjeta de apariencia abierta desde el rail.
+    pub appearance_popup_open: bool,
     pub applied_reduce_motion: Option<bool>,
     // S7 (Etapa 2): Estado del modal de búsqueda rápida de archivos (Ctrl+P).
     pub quick_open: crate::quick_open::QuickOpenState,
@@ -897,6 +899,7 @@ impl Default for EditorApp {
             window_opacity: 1.0,
             applied_opacity: None,
             reduce_motion: false,
+            appearance_popup_open: false,
             applied_reduce_motion: None,
             quick_open: crate::quick_open::QuickOpenState::default(),
             quick_open_services: crate::quick_open::QuickOpenServices::default(),
