@@ -17,7 +17,7 @@ karkinos/                  # GUI crate (eframe/egui)
     ├── editor_widget.rs   # Editor rendering, input, gutter, folding, minimap
     ├── title_bar.rs       # Frameless title bar with vector icons
     ├── syntax.rs          # Tokenizers, layout cache, colorizer (10+ languages)
-    ├── theme.rs           # Theme palettes (Dark, Monokai, Dracula) and tokens
+    ├── theme.rs           # Theme palettes (Tidepool, Dark, Monokai, Dracula, One Dark), tokens and opacity
     ├── quick_open.rs      # Async fuzzy file finder (Ctrl+P)
     ├── document_service.rs# Tabs, buffers, save/close orchestration
     ├── lsp_service.rs     # LSP bridge: hover, code actions, rename, diagnostics
@@ -100,6 +100,19 @@ One-time setup, for the maintainer:
 6. **Tag a release** (`git tag vX.Y.Z && git push origin vX.Y.Z`) and check that the *Publish karkinos-bin to the AUR* job is green.
 
 Never commit the private key. The workflow passes it through an environment variable (never interpolated into a script, so it cannot leak into the log), writes it to a `0600` file inside the ephemeral runner and deletes that file when the step ends.
+
+## 🎨 Appearance
+
+Karkinos uses the **Carapace** design: the rail, sidebar, editor and bottom panel are rounded plates floating over the window background, separated by 6px seams. The status bar sits in the bottom seam.
+
+- **Themes**: Tidepool (default for new installs), Dark (Graphite), Monokai, Dracula and One Dark. Change them in *File → Appearance* or with `Preferences: Theme: …` in the Command Palette.
+- **Window opacity**: 55–100% in 5% steps, saved between sessions.
+  - *File → Appearance → Window opacity* or the gear button at the bottom of the rail opens the slider.
+  - The half-disc button on the rail cycles 100% → 85% → 70%.
+  - The Command Palette has `Preferences: Increase window opacity`, `Decrease window opacity` and `Reset window opacity`.
+  - The code area never drops below 88% so it stays readable. Transparency depends on your compositor and may have no effect on WSLg.
+- **Reduce motion**: *File → Appearance → Reduce motion*, or `Preferences: Toggle reduce motion` in the Command Palette, turns off UI animations.
+- **Fonts**: Geist for the interface and Geist Mono for code, both under the SIL Open Font License (`karkinos/assets/fonts/OFL.txt`).
 
 ## ⌨️ Main Keyboard Shortcuts
 
