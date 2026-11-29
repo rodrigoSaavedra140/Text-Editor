@@ -2842,6 +2842,14 @@ impl eframe::App for EditorApp {
         // S10 y S5: persistir zoom y tema visual
         storage.set_string("editor_font_size", crate::app::font_size_to_string(self.font_size));
         storage.set_string("editor_theme", self.theme_mode.to_storage_str().to_string());
+        storage.set_string("window_opacity", crate::app::opacity_to_string(self.window_opacity));
+        storage.set_string("reduce_motion", self.reduce_motion.to_string());
+    }
+
+    /// Carapace S4: el fondo GL queda transparente; el sustrato y las
+    /// placas pintan su propio alfa según la opacidad elegida.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0]
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

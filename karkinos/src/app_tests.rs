@@ -2088,7 +2088,7 @@
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), total, "cada id del catálogo es único");
-        assert_eq!(total, 39, "el catálogo de v0.2.59 tiene 39 comandos");
+        assert_eq!(total, 44, "el catálogo de Carapace tiene 44 comandos");
 
         for expected in [
             "layout:split_vertical",
@@ -2151,7 +2151,7 @@
             .collect();
         assert_eq!(
             themes,
-            ["theme:dark", "theme:monokai", "theme:dracula", "theme:onedark"]
+            ["theme:tidepool", "theme:dark", "theme:monokai", "theme:dracula", "theme:onedark"]
         );
 
         app.command_palette.query = "minimap".to_string();
@@ -2212,7 +2212,7 @@
 
         app.move_palette_selection(1);
         app.move_palette_selection(100);
-        assert_eq!(app.command_palette.selected, 3, "no pasa del último");
+        assert_eq!(app.command_palette.selected, 4, "no pasa del último");
 
         app.execute_selected_palette_command();
         assert_eq!(
@@ -2225,6 +2225,71 @@
         assert_eq!(app.command_palette.selected, 0);
     }
 
+    /// Carapace S4: los comandos de opacidad suben, bajan y reinician la
+    /// opacidad dentro de 0.55–1.00 y el cambio llega a los visuals.
+    #[test]
+    fn palette_ajusta_la_opacidad_de_ventana_dentro_del_rango() {
+        let ctx = egui::Context::default();
+        let mut app = EditorApp::default();
+        assert_eq!(app.window_opacity, 1.0, "la ventana arranca opaca");
+
+        app.execute_palette_command("opacity:increase");
+        assert_eq!(app.window_opacity, 1.0, "no supera 1.0");
+
+        app.execute_palette_command("opacity:decrease");
+        assert!((app.window_opacity - 0.95).abs() < 1e-6);
+        assert_eq!(app.doc.status, "Window opacity: 95%");
+
+        for _ in 0..20 {
+            app.execute_palette_command("opacity:decrease");
+        }
+        assert!((app.window_opacity - crate::theme::OPACITY_MIN).abs() < 1e-6, "no baja de 0.55");
+
+        app.sync_theme_visuals(&ctx);
+        assert_eq!(
+            ctx.style().visuals.window_fill,
+            app.theme().elevated_bg,
+            "los visuals usan la paleta con opacidad"
+        );
+        assert!(ctx.style().visuals.window_fill.a() < 255);
+
+        app.execute_palette_command("opacity:reset");
+        assert_eq!(app.window_opacity, 1.0);
+        app.sync_theme_visuals(&ctx);
+        assert_eq!(ctx.style().visuals.window_fill.a(), 255);
+    }
+
+    /// Carapace S4: la opacidad se guarda con dos decimales y al leerla se
+    /// normaliza; un valor ilegible se ignora.
+    #[test]
+    fn opacidad_storage_roundtrip_y_normaliza() {
+        assert_eq!(crate::app::opacity_to_string(0.85), "0.85");
+        assert_eq!(crate::app::opacity_from_string("0.85"), Some(0.85));
+        assert_eq!(crate::app::opacity_from_string("0.2"), Some(crate::theme::OPACITY_MIN));
+        assert_eq!(crate::app::opacity_from_string("7"), Some(1.0));
+        assert_eq!(crate::app::opacity_from_string("abc"), None);
+        assert_eq!(crate::app::opacity_from_string("NaN"), None);
+    }
+
+    /// Carapace S7: "reduce motion" apaga las animaciones de egui y se
+    /// puede volver a encender.
+    #[test]
+    fn reduce_motion_apaga_las_animaciones() {
+        let ctx = egui::Context::default();
+        let mut app = EditorApp::default();
+        app.sync_theme_visuals(&ctx);
+        assert!(ctx.style().animation_time > 0.0);
+
+        app.execute_palette_command("motion:toggle");
+        assert!(app.reduce_motion);
+        app.sync_theme_visuals(&ctx);
+        assert_eq!(ctx.style().animation_time, 0.0);
+
+        app.execute_palette_command("motion:toggle");
+        app.sync_theme_visuals(&ctx);
+        assert!(ctx.style().animation_time > 0.0);
+    }
+
     /// S2 (v0.2.81): cambiar el tema desde el menú o la paleta debe
     /// refrescar los `Visuals` de egui en el frame siguiente.
     #[test]
@@ -2235,8 +2300,8 @@
         app.sync_theme_visuals(&ctx);
         assert_eq!(
             ctx.style().visuals.window_fill,
-            crate::theme::ThemeMode::Dark.theme().elevated_bg,
-            "el tema inicial se aplica a los visuals"
+            crate::theme::ThemeMode::Tidepool.theme().elevated_bg,
+            "el tema inicial (Tidepool) se aplica a los visuals"
         );
 
         app.theme_mode = crate::theme::ThemeMode::Dracula;

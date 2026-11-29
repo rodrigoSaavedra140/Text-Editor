@@ -62,6 +62,21 @@ pub fn font_size_from_string(s: &str) -> Option<f32> {
     s.parse::<f32>().ok().map(|v| v.clamp(ZOOM_MIN, ZOOM_MAX))
 }
 
+/// Carapace S4: serializa la opacidad de ventana para el Storage.
+pub fn opacity_to_string(value: f32) -> String {
+    format!("{:.2}", crate::theme::clamp_opacity(value))
+}
+
+/// Carapace S4: lee la opacidad guardada; un valor ilegible se ignora y uno
+/// fuera de rango se normaliza a 0.55–1.00.
+pub fn opacity_from_string(s: &str) -> Option<f32> {
+    s.trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(crate::theme::clamp_opacity)
+}
+
 /// v0.2.51: segundos UNIX actuales (0 si el reloj está antes de 1970).
 pub fn unix_now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -165,6 +180,14 @@ pub struct EditorApp {
     // S2 (v0.2.81): último tema cuyos colores se copiaron a `egui::Visuals`.
     // `None` fuerza la aplicación en el primer frame.
     pub applied_theme: Option<crate::theme::ThemeMode>,
+    // Carapace S4: opacidad de la ventana (0.55–1.00), persistida como
+    // `window_opacity`. 1.0 deja la ventana opaca.
+    pub window_opacity: f32,
+    // Opacidad cuyos colores se copiaron a `egui::Visuals` por última vez.
+    pub applied_opacity: Option<f32>,
+    // Carapace S7: sin animaciones cuando está activo (`reduce_motion`).
+    pub reduce_motion: bool,
+    pub applied_reduce_motion: Option<bool>,
     // S7 (Etapa 2): Estado del modal de búsqueda rápida de archivos (Ctrl+P).
     pub quick_open: crate::quick_open::QuickOpenState,
     // S4 (Roadmap v0.2.9): servicios de fondo del Quick Open (indexador
@@ -543,7 +566,7 @@ pub struct SymbolPickerState {
 pub struct PaletteCommand {
     pub id: &'static str,
     pub title: &'static str,
-    pub category: &'static str, // "Editor", "View", "Cargo", "Debug", "Layout", "Theme", "File"
+    pub category: &'static str, // "Editor", "View", "Cargo", "Debug", "Layout", "Theme", "Preferences", "File"
     pub shortcut: Option<&'static str>,
 }
 
@@ -676,6 +699,36 @@ pub const PALETTE_COMMANDS: &[PaletteCommand] = &[
         id: "debug:stop",
         title: "Debug: Stop Debugging",
         category: "Debug",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "theme:tidepool",
+        title: "Preferences: Theme: Tidepool",
+        category: "Theme",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:increase",
+        title: "Preferences: Increase window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:decrease",
+        title: "Preferences: Decrease window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:reset",
+        title: "Preferences: Reset window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "motion:toggle",
+        title: "Preferences: Toggle reduce motion",
+        category: "Preferences",
         shortcut: None,
     },
     PaletteCommand {
@@ -839,8 +892,12 @@ impl Default for EditorApp {
             picker_new_kind: None,
             picker_new_name: String::new(),
             font_size: 14.0,
-            theme_mode: crate::theme::ThemeMode::Dark,
+            theme_mode: crate::theme::ThemeMode::default(),
             applied_theme: None,
+            window_opacity: 1.0,
+            applied_opacity: None,
+            reduce_motion: false,
+            applied_reduce_motion: None,
             quick_open: crate::quick_open::QuickOpenState::default(),
             quick_open_services: crate::quick_open::QuickOpenServices::default(),
             plugin_manager: karkinos_core::plugin::PluginManager::with_default_plugins(),
@@ -1124,16 +1181,35 @@ impl EditorApp {
 
     /// S5 (Etapa 2): Retorna la paleta de colores del tema activo.
     pub fn theme(&self) -> crate::theme::Theme {
-        self.theme_mode.theme()
+        self.theme_mode.theme().with_opacity(self.window_opacity)
+    }
+
+    /// Carapace S4: fija la opacidad de ventana (normalizada al rango y
+    /// paso de S4) y la informa en la barra de estado.
+    pub fn set_window_opacity(&mut self, value: f32) {
+        self.window_opacity = crate::theme::clamp_opacity(value);
+        self.doc.status = format!(
+            "Window opacity: {}%",
+            (self.window_opacity * 100.0).round() as u32
+        );
     }
 
     /// S2 (v0.2.81): si cambió el tema, copia sus colores a los
     /// `egui::Visuals` para que menús, popups, ventanas y widgets de egui
     /// lo reflejen al instante (File → Theme o Command Palette).
     pub fn sync_theme_visuals(&mut self, ctx: &egui::Context) {
-        if self.applied_theme != Some(self.theme_mode) {
-            crate::theme::apply_visuals(ctx, &self.theme_mode.theme());
+        if self.applied_theme != Some(self.theme_mode)
+            || self.applied_opacity != Some(self.window_opacity)
+        {
+            crate::theme::apply_visuals(ctx, &self.theme());
             self.applied_theme = Some(self.theme_mode);
+            self.applied_opacity = Some(self.window_opacity);
+        }
+        if self.applied_reduce_motion != Some(self.reduce_motion) {
+            ctx.style_mut(|s| {
+                s.animation_time = if self.reduce_motion { 0.0 } else { 1.0 / 12.0 };
+            });
+            self.applied_reduce_motion = Some(self.reduce_motion);
         }
     }
 
@@ -2050,6 +2126,25 @@ impl EditorApp {
             "debug:step_over" => self.step_over(),
             "debug:step_into" => self.step_in(),
             "debug:stop" => self.stop_debugging(),
+            "theme:tidepool" => {
+                self.theme_mode = crate::theme::ThemeMode::Tidepool;
+                self.doc.status = "Theme: Tidepool".to_string();
+            }
+            "opacity:increase" => {
+                self.set_window_opacity(self.window_opacity + crate::theme::OPACITY_STEP)
+            }
+            "opacity:decrease" => {
+                self.set_window_opacity(self.window_opacity - crate::theme::OPACITY_STEP)
+            }
+            "opacity:reset" => self.set_window_opacity(crate::theme::OPACITY_MAX),
+            "motion:toggle" => {
+                self.reduce_motion = !self.reduce_motion;
+                self.doc.status = if self.reduce_motion {
+                    "Reduce motion: on".to_string()
+                } else {
+                    "Reduce motion: off".to_string()
+                };
+            }
             "theme:dark" => {
                 self.theme_mode = crate::theme::ThemeMode::Dark;
                 self.doc.status = "Theme: Dark".to_string();
