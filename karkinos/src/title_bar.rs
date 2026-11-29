@@ -26,14 +26,14 @@ pub fn title_bar_icon_button(
 
     if response.hovered() {
         let bg = if matches!(icon, TitleBarIcon::Close) {
-            egui::Color32::from_rgb(196, 43, 28) // hover red, like on Windows
+            theme.danger
         } else {
-            egui::Color32::from_white_alpha(25)
+            theme.badge_bg
         };
         ui.painter().rect_filled(rect, 0.0, bg);
     }
 
-    let stroke_color = egui::Color32::from_gray(225);
+    let stroke_color = theme.text;
     let stroke = egui::Stroke::new(1.2_f32, stroke_color);
     let center = rect.center();
     let painter = ui.painter();
@@ -132,7 +132,7 @@ pub fn icon_close_button(
     }
     let color = crate::theme::lerp_color(
         theme.text_muted,
-        egui::Color32::from_rgb(248, 81, 73),
+        theme.danger,
         hover_t,
     );
     let center = rect.center();

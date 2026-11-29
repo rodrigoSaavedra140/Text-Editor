@@ -517,7 +517,7 @@ impl EditorApp {
     /// tarjeta: egui dibuja las áreas en su orden de memoria, así que la
     /// tarjeta queda encima. Una capa sin área caería en un orden no
     /// determinista junto a los paneles de fondo.
-    fn paint_modal_backdrop(ctx: &egui::Context) {
+    fn paint_modal_backdrop(ctx: &egui::Context, theme: &crate::theme::Theme) {
         let id = egui::Id::new("modal_backdrop");
         let _ = egui::Area::new(id)
             .order(egui::Order::Middle)
@@ -525,7 +525,7 @@ impl EditorApp {
             .fixed_pos(egui::Pos2::ZERO)
             .show(ctx, |_ui| {});
         ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, id))
-            .rect_filled(ctx.screen_rect(), 0.0, egui::Color32::from_black_alpha(130));
+            .rect_filled(ctx.screen_rect(), 0.0, theme.backdrop());
     }
 
     /// UI-3 (v0.2.21): pastilla de atajo de teclado, p. ej. "ESC to close".
@@ -1068,15 +1068,15 @@ impl EditorApp {
                         for line in &diff_state.parsed_lines {
                             let (color, background) = match line.kind {
                                 karkinos_core::git_status::DiffLineKind::Added => (
-                                    egui::Color32::from_rgb(120, 220, 130),
-                                    egui::Color32::from_rgba_unmultiplied(40, 160, 60, 45),
+                                    theme.success,
+                                    theme.success.gamma_multiply(0.18),
                                 ),
                                 karkinos_core::git_status::DiffLineKind::Deleted => (
-                                    egui::Color32::from_rgb(240, 130, 130),
-                                    egui::Color32::from_rgba_unmultiplied(200, 40, 40, 45),
+                                    theme.danger,
+                                    theme.danger.gamma_multiply(0.18),
                                 ),
                                 karkinos_core::git_status::DiffLineKind::HunkHeader => (
-                                    egui::Color32::from_rgb(100, 200, 255),
+                                    theme.info,
                                     egui::Color32::TRANSPARENT,
                                 ),
                                 karkinos_core::git_status::DiffLineKind::Header => {
@@ -1507,7 +1507,7 @@ impl EditorApp {
             if let Some(summary) = &self.workspace_search.replace_summary {
                 ui.label(
                     egui::RichText::new(summary)
-                        .color(egui::Color32::from_rgb(63, 185, 80))
+                        .color(theme.success)
                         .size(11.0),
                 );
             }
@@ -1666,22 +1666,22 @@ impl EditorApp {
                 for sym in filtered {
                     let (kind_str, kind_color) = match sym.kind {
                         karkinos_core::syntax_ast::SymbolKind::Function => {
-                            ("ƒ", egui::Color32::from_rgb(220, 180, 80))
+                            ("ƒ", theme.warning)
                         }
                         karkinos_core::syntax_ast::SymbolKind::Method => {
-                            ("m", egui::Color32::from_rgb(180, 200, 90))
+                            ("m", theme.success)
                         }
                         karkinos_core::syntax_ast::SymbolKind::Struct => {
-                            ("S", egui::Color32::from_rgb(80, 180, 220))
+                            ("S", theme.info)
                         }
                         karkinos_core::syntax_ast::SymbolKind::Enum => {
-                            ("E", egui::Color32::from_rgb(200, 120, 220))
+                            ("E", theme.syntax_number)
                         }
                         karkinos_core::syntax_ast::SymbolKind::Trait => {
-                            ("T", egui::Color32::from_rgb(120, 220, 160))
+                            ("T", theme.syntax_type)
                         }
                         karkinos_core::syntax_ast::SymbolKind::Constant => {
-                            ("c", egui::Color32::from_rgb(220, 120, 120))
+                            ("c", theme.danger)
                         }
                     };
 
@@ -2039,17 +2039,17 @@ impl EditorApp {
 
                     let (status_text, status_color) = if self.cargo.active_tab == 0 {
                         if self.terminal.is_alive() {
-                            ("Running", egui::Color32::from_rgb(63, 185, 80))
+                            ("Running", theme.success)
                         } else {
                             ("Idle", theme.text_muted)
                         }
                     } else {
                         match status {
                             karkinos_core::cargo::CargoStatus::Idle => ("Idle", theme.text_muted),
-                            karkinos_core::cargo::CargoStatus::Running => ("Running…", egui::Color32::from_rgb(255, 190, 60)),
-                            karkinos_core::cargo::CargoStatus::Success => ("Success", egui::Color32::from_rgb(63, 185, 80)),
+                            karkinos_core::cargo::CargoStatus::Running => ("Running…", theme.warning),
+                            karkinos_core::cargo::CargoStatus::Success => ("Success", theme.success),
                             karkinos_core::cargo::CargoStatus::Failed(_code) => {
-                                ("Failed", egui::Color32::from_rgb(248, 81, 73))
+                                ("Failed", theme.danger)
                             }
                             karkinos_core::cargo::CargoStatus::Killed => ("Terminated", theme.text_muted),
                         }
@@ -2099,9 +2099,9 @@ impl EditorApp {
 
                     let diag_tab_label = format!("🔍 Diagnostics ({} err, {} warn)", errors_count, warnings_count);
                     let diag_color = if errors_count > 0 {
-                        egui::Color32::from_rgb(248, 81, 73)
+                        theme.danger
                     } else if warnings_count > 0 {
-                        egui::Color32::from_rgb(227, 179, 65)
+                        theme.warning
                     } else if self.cargo.active_tab == 1 {
                         theme.text
                     } else {
@@ -2177,9 +2177,9 @@ impl EditorApp {
                             .show(ui, |ui| {
                             for diag in &diags {
                                 let (badge, color) = match diag.level.as_str() {
-                                    "error" => ("● ERROR", egui::Color32::from_rgb(255, 80, 80)),
-                                    "warning" => ("▲ WARN", egui::Color32::from_rgb(255, 190, 60)),
-                                    _ => ("ℹ NOTE", egui::Color32::from_rgb(100, 180, 255)),
+                                    "error" => ("● Error", theme.danger),
+                                    "warning" => ("▲ Warning", theme.warning),
+                                    _ => ("ℹ Note", theme.info),
                                 };
 
                                 ui.group(|ui| {
@@ -2187,7 +2187,7 @@ impl EditorApp {
                                         ui.label(egui::RichText::new(badge).strong().color(color));
                                         if let Some(ref file) = diag.file {
                                             let loc_str = format!("{}:{}:{}", file.display(), diag.line + 1, diag.col + 1);
-                                            if ui.link(egui::RichText::new(loc_str).color(egui::Color32::from_rgb(130, 190, 255))).clicked() {
+                                            if ui.link(egui::RichText::new(loc_str).color(theme.info)).clicked() {
                                                 jump_target = Some(diag.clone());
                                             }
                                         }
@@ -2239,7 +2239,7 @@ impl EditorApp {
                         }
 
                         if let Some(ref reason) = dap_state.stop_reason {
-                            ui.label(egui::RichText::new(format!("Stopped: {:?}", reason)).strong().color(egui::Color32::from_rgb(255, 215, 0)));
+                            ui.label(egui::RichText::new(format!("Stopped: {:?}", reason)).strong().color(theme.warning));
                         }
                     });
 
@@ -2296,7 +2296,7 @@ impl EditorApp {
                                 for (path, line) in &self.dap.breakpoints {
                                     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new(format!("● {}:{}", file_name, line + 1)).color(egui::Color32::from_rgb(240, 70, 70)));
+                                        ui.label(egui::RichText::new(format!("● {}:{}", file_name, line + 1)).color(theme.danger));
                                         if icon_close_button(ui, "Remove breakpoint", theme).clicked() {
                                             to_remove = Some((path.clone(), *line));
                                         }
@@ -3514,7 +3514,7 @@ impl eframe::App for EditorApp {
                                 let (x_rect, x_response) =
                                     ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
                                 let x_color = if x_response.hovered() {
-                                    egui::Color32::from_rgb(248, 81, 73)
+                                    theme.danger
                                 } else {
                                     theme.text_muted
                                 };
@@ -3626,7 +3626,7 @@ impl eframe::App for EditorApp {
                     } else {
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new("Saved").color(egui::Color32::from_rgb(63, 185, 80)).size(11.0),
+                            egui::RichText::new("Saved").color(theme.success).size(11.0),
                             &theme,
                         );
                     }
@@ -3698,7 +3698,7 @@ impl eframe::App for EditorApp {
                         crate::title_bar::status_pill(
                             ui,
                             egui::RichText::new("⚠ Changed on disk")
-                                .color(egui::Color32::from_rgb(255, 178, 64))
+                                .color(theme.warning)
                                 .size(11.0),
                             &theme,
                         );
@@ -3755,7 +3755,7 @@ impl eframe::App for EditorApp {
                         // LSP Status pill
                         if lang == crate::syntax::Language::Rust {
                             let (lsp_text, lsp_color) = if self.lsp.client.is_some() {
-                                ("● LSP Ready", egui::Color32::from_rgb(63, 185, 80))
+                                ("● LSP Ready", theme.success)
                             } else {
                                 ("LSP Off", theme.text_muted)
                             };
@@ -3889,7 +3889,7 @@ impl eframe::App for EditorApp {
             || self.open_folder_modal.is_some()
             || self.show_recovery_modal
         {
-            Self::paint_modal_backdrop(ctx);
+            Self::paint_modal_backdrop(ctx, &self.theme());
         }
         // S7: diálogo modal de búsqueda rápida de archivos (Ctrl+P).
         self.show_quick_open(ctx);

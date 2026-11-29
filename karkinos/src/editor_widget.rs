@@ -2481,12 +2481,12 @@ pub fn show(
         if let Some(diff) = state.git_diff.as_ref() {
             if let Some(status) = diff.status_of(i) {
                 let mark_color = match status {
-                    karkinos_core::git_diff::DiffStatus::Added => egui::Color32::from_rgb(80, 200, 120),
+                    karkinos_core::git_diff::DiffStatus::Added => theme.success,
                     karkinos_core::git_diff::DiffStatus::Modified => {
-                        egui::Color32::from_rgb(230, 180, 80)
+                        theme.info
                     }
                     karkinos_core::git_diff::DiffStatus::DeletedBelow => {
-                        egui::Color32::from_rgb(220, 80, 80)
+                        theme.danger
                     }
                 };
                 let mark_rect = egui::Rect::from_min_max(
@@ -2526,12 +2526,12 @@ pub fn show(
         if let Some(diag) = state.diagnostics.iter().find(|d| d.range.start.line == i) {
             let (marker, color) = match diag.severity {
                 Some(karkinos_core::lsp::DiagnosticSeverity::Error) => {
-                    ("●", egui::Color32::from_rgb(240, 70, 70))
+                    ("●", theme.danger)
                 }
                 Some(karkinos_core::lsp::DiagnosticSeverity::Warning) => {
-                    ("▲", egui::Color32::from_rgb(240, 180, 50))
+                    ("▲", theme.warning)
                 }
-                _ => ("ℹ", egui::Color32::from_rgb(100, 180, 240)),
+                _ => ("ℹ", theme.info),
             };
             gutter_painter.text(
                 egui::pos2(gutter_rect.left() + 8.0, line_top_y),
@@ -2545,18 +2545,18 @@ pub fn show(
         // S4 (Rust IDE) & UI-5 (v0.2.23): Indicador geométrico de Breakpoint en el gutter
         let bp_center = egui::pos2(gutter_rect.left() + 7.0, line_top_y + row_height * 0.5);
         if state.breakpoints.contains(&i) {
-            gutter_painter.circle_filled(bp_center, 4.5, egui::Color32::from_rgb(235, 60, 60));
+            gutter_painter.circle_filled(bp_center, 4.5, theme.danger);
             gutter_painter.circle_stroke(
                 bp_center,
                 4.5,
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(255, 120, 120)),
+                egui::Stroke::new(1.0_f32, crate::theme::lerp_color(theme.danger, theme.text, 0.35)),
             );
         } else if let Some(pos) = ui.input(|inp| inp.pointer.hover_pos()) {
             if gutter_rect.contains(pos) && pos.y >= line_top_y && pos.y < line_top_y + rows_here as f32 * row_height {
                 gutter_painter.circle_filled(
                     bp_center,
                     4.0,
-                    egui::Color32::from_rgba_unmultiplied(235, 60, 60, 80),
+                    theme.danger.gamma_multiply(0.3),
                 );
             }
         }
@@ -2572,8 +2572,8 @@ pub fn show(
             ];
             gutter_painter.add(egui::Shape::convex_polygon(
                 points.to_vec(),
-                egui::Color32::from_rgb(255, 215, 0),
-                egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+                theme.warning,
+                egui::Stroke::new(1.0_f32, theme.text),
             ));
         }
 
@@ -2701,7 +2701,7 @@ pub fn show(
                 painter.rect_filled(
                     stopped_rect,
                     0.0,
-                    egui::Color32::from_rgba_unmultiplied(255, 215, 0, 35),
+                    theme.accent.gamma_multiply(0.14),
                 );
             }
 
@@ -2726,9 +2726,9 @@ pub fn show(
                         );
                         let is_current = (global_start + local_idx) == s.current_idx;
                         let match_color = if is_current {
-                            egui::Color32::from_rgba_unmultiplied(255, 140, 0, 180)
+                            theme.accent.gamma_multiply(0.7)
                         } else {
-                            egui::Color32::from_rgba_unmultiplied(235, 200, 50, 90)
+                            theme.accent.gamma_multiply(0.35)
                         };
                         painter.rect_filled(match_rect, 2.0, match_color);
                     }
@@ -2820,8 +2820,8 @@ pub fn show(
                     let hx = text_left
                         + galley.as_ref().map_or(0.0, |g| x_for_col(g, hint_vcol));
                     let hint_font_size = state.font_size * 0.78;
-                    let hint_color = egui::Color32::from_rgb(130, 155, 195);
-                    let hint_bg = egui::Color32::from_rgba_unmultiplied(35, 45, 65, 140);
+                    let hint_color = theme.text_muted;
+                    let hint_bg = theme.badge_bg;
 
                     // OPT-2: mismo galley reutilizado hasta que cambie la
                     // etiqueta o el tamaño de fuente (dos lecturas, cero
@@ -2884,23 +2884,23 @@ pub fn show(
                         painter.rect_filled(
                             b_rect,
                             2.0,
-                            egui::Color32::from_rgba_unmultiplied(100, 180, 255, 60),
+                            theme.info.gamma_multiply(0.24),
                         );
                         painter.rect_stroke(
                             b_rect,
                             2.0,
-                            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(120, 200, 255)),
+                            egui::Stroke::new(1.0_f32, theme.info),
                         );
                     } else {
                         painter.rect_filled(
                             b_rect,
                             2.0,
-                            egui::Color32::from_rgba_unmultiplied(255, 80, 80, 50),
+                            theme.danger.gamma_multiply(0.2),
                         );
                         painter.rect_stroke(
                             b_rect,
                             2.0,
-                            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(255, 90, 90)),
+                            egui::Stroke::new(1.0_f32, theme.danger),
                         );
                     }
                 }
@@ -2926,14 +2926,14 @@ pub fn show(
             painter.rect_filled(
                 badge_rect,
                 3.0,
-                egui::Color32::from_rgba_unmultiplied(80, 100, 140, 100),
+                theme.selection.gamma_multiply(0.6),
             );
             painter.text(
                 badge_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "...",
                 egui::FontId::monospace(state.font_size * 0.75),
-                egui::Color32::from_rgb(180, 200, 230),
+                theme.text,
             );
         }
 
@@ -2946,7 +2946,7 @@ pub fn show(
                     egui::Align2::LEFT_TOP,
                     blame,
                     egui::FontId::monospace(state.font_size * 0.85),
-                    egui::Color32::from_gray(100),
+                    theme.text_muted,
                 );
             }
         }
@@ -3191,7 +3191,16 @@ pub fn show(
                 egui::vec2(MINIMAP_W, viewport_h),
             ),
             2.0,
-            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+            theme.accent.gamma_multiply(0.11),
+        );
+        // Carapace S5.6: borde de 1 px del visor del minimapa en acento.
+        mm_painter.rect_stroke(
+            egui::Rect::from_min_size(
+                egui::pos2(minimap_rect.left(), minimap_rect.top() + viewport_top),
+                egui::vec2(MINIMAP_W, viewport_h),
+            ),
+            2.0,
+            egui::Stroke::new(1.0_f32, theme.accent.gamma_multiply(0.35)),
         );
 
         mm_painter.line_segment(
@@ -3233,13 +3242,20 @@ pub fn show(
         let thumb_h = (rect.height() / total_height * rect.height()).max(24.0);
         let scroll_frac = state.scroll / max_scroll;
         let thumb_top = rect.top() + scroll_frac * (rect.height() - thumb_h);
+        // Carapace S5.5: barra superpuesta sin pista; el pulgar mide 6 px y
+        // 10 px con el puntero encima, en `text_muted` (≥ 3:1 sobre la placa).
+        let hovered = ui.rect_contains_pointer(scrollbar_track);
+        let thumb_w = if hovered { 10.0_f32 } else { 6.0_f32 }.min(SCROLLBAR_W - 2.0);
         let thumb = egui::Rect::from_min_size(
-            egui::pos2(scrollbar_track.left() + 2.0, thumb_top),
-            egui::vec2(SCROLLBAR_W - 4.0, thumb_h),
+            egui::pos2(scrollbar_track.right() - thumb_w - 2.0, thumb_top),
+            egui::vec2(thumb_w, thumb_h),
         );
-        let scrollbar_painter = ui.painter();
-        scrollbar_painter.rect_filled(scrollbar_track, 0.0, egui::Color32::from_white_alpha(10));
-        scrollbar_painter.rect_filled(thumb, 4.0, egui::Color32::from_white_alpha(90));
+        let thumb_color = if hovered {
+            theme.text_muted
+        } else {
+            theme.text_muted.gamma_multiply(0.6)
+        };
+        ui.painter().rect_filled(thumb, thumb_w / 2.0, thumb_color);
     }
 
     // S4 (Etapa 4): Popup flotante de autocompletado LSP
@@ -3263,8 +3279,8 @@ pub fn show(
         );
 
         let popup_painter = ui.painter();
-        popup_painter.rect_filled(popup_rect, 4.0, egui::Color32::from_rgb(32, 34, 40));
-        popup_painter.rect_stroke(popup_rect, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(70, 75, 90)));
+        popup_painter.rect_filled(popup_rect, crate::theme::radius::CONTROL, theme.elevated_bg);
+        popup_painter.rect_stroke(popup_rect, crate::theme::radius::CONTROL, egui::Stroke::new(1.0_f32, theme.edge_light));
 
         for (idx, item) in state.completions.iter().take(visible_items).enumerate() {
             let item_y = popup_rect.top() + 4.0 + idx as f32 * item_h;
@@ -3275,7 +3291,7 @@ pub fn show(
 
             let is_sel = idx == state.selected_completion;
             if is_sel {
-                popup_painter.rect_filled(item_rect, 2.0, egui::Color32::from_rgb(50, 70, 110));
+                popup_painter.rect_filled(item_rect, crate::theme::radius::SELECTION, theme.selection);
             }
 
             popup_painter.text(
@@ -3283,7 +3299,7 @@ pub fn show(
                 egui::Align2::LEFT_TOP,
                 &item.label,
                 egui::FontId::monospace(state.font_size * 0.9),
-                if is_sel { egui::Color32::WHITE } else { theme.text },
+                theme.text,
             );
 
             if let Some(ref detail) = item.detail {
@@ -3322,15 +3338,15 @@ pub fn show(
             );
 
             let popup_painter = ui.painter();
-            popup_painter.rect_filled(popup_rect, 4.0, egui::Color32::from_rgb(26, 28, 34));
-            popup_painter.rect_stroke(popup_rect, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(70, 85, 115)));
+            popup_painter.rect_filled(popup_rect, crate::theme::radius::CONTROL, theme.elevated_bg);
+            popup_painter.rect_stroke(popup_rect, crate::theme::radius::CONTROL, egui::Stroke::new(1.0_f32, theme.edge_light));
 
             popup_painter.text(
                 egui::pos2(popup_rect.left() + 8.0, popup_rect.top() + 8.0),
                 egui::Align2::LEFT_TOP,
                 &display_text,
                 egui::FontId::monospace(state.font_size * 0.85),
-                egui::Color32::from_rgb(220, 230, 245),
+                theme.text,
             );
         }
     }

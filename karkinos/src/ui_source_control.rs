@@ -76,7 +76,7 @@ impl EditorApp {
         if let Some(error) = &self.git_ui.last_error {
             ui.label(
                 egui::RichText::new(format!("⚠ {error}"))
-                    .color(egui::Color32::from_rgb(220, 120, 120))
+                    .color(theme.danger)
                     .size(10.5),
             );
         }
@@ -97,7 +97,7 @@ impl EditorApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for entry in &self.git_ui.entries {
-                        let (badge, badge_color) = git_status_badge(&entry.kind);
+                        let (badge, badge_color) = git_status_badge(&entry.kind, &theme);
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(badge)
@@ -177,15 +177,35 @@ impl EditorApp {
 /// v0.2.42: badge y color de la lista de Source Control.
 fn git_status_badge(
     kind: &karkinos_core::git_status::GitStatusKind,
+    theme: &crate::theme::Theme,
 ) -> (&'static str, egui::Color32) {
     use karkinos_core::git_status::GitStatusKind;
 
     match kind {
-        GitStatusKind::Modified => ("M", egui::Color32::from_rgb(220, 180, 80)),
-        GitStatusKind::Added => ("A", egui::Color32::from_rgb(120, 220, 160)),
-        GitStatusKind::Deleted => ("D", egui::Color32::from_rgb(220, 120, 120)),
-        GitStatusKind::Untracked => ("U", egui::Color32::from_rgb(200, 120, 220)),
-        GitStatusKind::Renamed => ("R", egui::Color32::from_rgb(80, 180, 220)),
-        GitStatusKind::Other(_) => ("?", egui::Color32::from_rgb(150, 150, 150)),
+        GitStatusKind::Modified => ("M", theme.info),
+        GitStatusKind::Added => ("A", theme.success),
+        GitStatusKind::Deleted => ("D", theme.danger),
+        GitStatusKind::Untracked => ("U", theme.syntax_number),
+        GitStatusKind::Renamed => ("R", theme.syntax_type),
+        GitStatusKind::Other(_) => ("?", theme.text_muted),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::git_status_badge;
+    use crate::theme::ThemeMode;
+    use karkinos_core::git_status::GitStatusKind;
+
+    /// Carapace S3.4: los estados de Git toman sus colores del tema, así que
+    /// cambian con él en vez de quedar fijos.
+    #[test]
+    fn git_status_badge_usa_los_tokens_del_tema() {
+        for mode in ThemeMode::ALL {
+            let theme = mode.theme();
+            assert_eq!(git_status_badge(&GitStatusKind::Added, &theme), ("A", theme.success));
+            assert_eq!(git_status_badge(&GitStatusKind::Modified, &theme), ("M", theme.info));
+            assert_eq!(git_status_badge(&GitStatusKind::Deleted, &theme), ("D", theme.danger));
+        }
     }
 }

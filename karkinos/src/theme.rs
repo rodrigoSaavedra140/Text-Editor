@@ -374,6 +374,12 @@ impl Theme {
         self
     }
 
+    /// Carapace S5.9: velo de los modales, el sustrato al 59 % (alfa 150).
+    pub fn backdrop(&self) -> egui::Color32 {
+        let [r, g, b, _] = self.substrate.to_srgba_unmultiplied();
+        egui::Color32::from_rgba_unmultiplied(r, g, b, 150)
+    }
+
     /// Marco de una placa (sidebar, dock, rail): relleno, radio de placa,
     /// luz de borde y la costura como margen exterior en los lados pedidos.
     pub fn plate_frame(&self, fill: egui::Color32, outer: egui::Margin) -> egui::Frame {

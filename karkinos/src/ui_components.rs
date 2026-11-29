@@ -10,7 +10,6 @@ use crate::theme::{lerp_color, Theme};
 
 /// Rojo de diagnósticos de error del editor (`editor_widget.rs`), usado
 /// como color "Danger" mientras no exista un token de error en la paleta.
-pub const ERROR_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 90, 90);
 
 // Tarjetas rectas y sobrias: sin esquinas redondeadas y apiladas sin
 // separación (una línea de 1 px las divide).
@@ -285,9 +284,9 @@ fn paint_pill(
             with_alpha(lerp_color(theme.text_muted, theme.text, hover_t), opacity),
         ),
         PillKind::Danger => (
-            with_alpha(ERROR_COLOR, opacity * 0.12 * hover_t),
-            egui::Stroke::new(1.0_f32, with_alpha(ERROR_COLOR, opacity * (0.35 + 0.4 * hover_t))),
-            with_alpha(ERROR_COLOR, opacity),
+            with_alpha(theme.danger, opacity * 0.12 * hover_t),
+            egui::Stroke::new(1.0_f32, with_alpha(theme.danger, opacity * (0.35 + 0.4 * hover_t))),
+            with_alpha(theme.danger, opacity),
         ),
     };
     if fill.a() > 0 {
