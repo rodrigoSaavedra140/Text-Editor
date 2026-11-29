@@ -2165,9 +2165,9 @@ impl EditorApp {
     /// S1 (Rust IDE): Panel inferior para ejecución y diagnósticos de Cargo (F7 / F5 / Ctrl+\).
     /// UI-4 (v0.2.22): dock inferior segmentado con diseño moderno, píldoras de estado y logs claros.
     fn show_cargo_panel(&mut self, ctx: &egui::Context, theme: &crate::theme::Theme) {
-        if !self.cargo.panel_open {
-            return;
-        }
+        // Carapace S7: el dock se abre y cierra con una animación de alto
+        // (la duración sale de `animation_time`, que "reduce motion" anula).
+        let open = self.cargo.panel_open;
 
         let mut close_panel = false;
         let mut jump_target: Option<karkinos_core::cargo::CargoDiagnostic> = None;
@@ -2197,7 +2197,7 @@ impl EditorApp {
                     )
                     .inner_margin(egui::Margin::same(8.0)),
             )
-            .show(ctx, |ui| {
+            .show_animated(ctx, open, |ui| {
                 // T1 (v0.2.78): egui persiste el alto del panel a partir del
                 // rect del *contenido* (PanelState en containers/panel.rs),
                 // no del panel. Una pestaña con contenido más bajo (Diagnostics
@@ -3046,13 +3046,16 @@ pub fn show_empty_editor(untitled: bool, empty: bool, dirty: bool) -> bool {
     untitled && empty && !dirty
 }
 
+/// Carapace S6.1: estrellas (posición, radio) y uniones (índices) del asterismo.
+pub type Asterism = (Vec<(egui::Pos2, f32)>, Vec<(usize, usize)>);
+
 /// Carapace S6.1: geometría del editor vacío dentro de la placa.
 pub struct EmptyEditorLayout {
     /// Esquina superior izquierda de la columna (12 % / 22 % de la placa).
     pub column_origin: egui::Pos2,
     /// Estrellas (posición, radio) y uniones del asterismo de Cáncer; `None`
     /// cuando la placa mide menos de 520 px de ancho.
-    pub asterism: Option<(Vec<(egui::Pos2, f32)>, Vec<(usize, usize)>)>,
+    pub asterism: Option<Asterism>,
 }
 
 /// Carapace S6.1: posiciones relativas reales de las cinco estrellas de

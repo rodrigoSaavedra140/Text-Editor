@@ -98,7 +98,7 @@ impl EditorApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for entry in &self.git_ui.entries {
-                        let (badge, badge_color) = git_status_badge(&entry.kind, &theme);
+                        let (badge, badge_color) = git_status_badge(&entry.kind, theme);
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(badge)

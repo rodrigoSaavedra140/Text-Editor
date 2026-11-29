@@ -1,15 +1,11 @@
 //! Componentes visuales reutilizables del panel de extensiones (T5, S4).
 //!
-//! Todos los colores salen de los tokens de `Theme`; el único literal es
-//! `ERROR_COLOR`, que replica el rojo de diagnósticos de error que ya usa
-//! el editor porque la paleta no tiene un token de error propio.
+//! Todos los colores salen de los tokens de `Theme` (el rojo "Danger" es
+//! `theme.danger` desde Carapace).
 
 use eframe::egui;
 
 use crate::theme::{lerp_color, Theme};
-
-/// Rojo de diagnósticos de error del editor (`editor_widget.rs`), usado
-/// como color "Danger" mientras no exista un token de error en la paleta.
 
 // Tarjetas rectas y sobrias: sin esquinas redondeadas y apiladas sin
 // separación (una línea de 1 px las divide).
