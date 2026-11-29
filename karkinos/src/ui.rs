@@ -528,6 +528,61 @@ impl EditorApp {
             .rect_filled(ctx.screen_rect(), 0.0, theme.backdrop());
     }
 
+    /// Carapace S4/S7: controles de apariencia (tema, opacidad de ventana y
+    /// reducir movimiento). Los usan el menú File → Appearance y el botón de
+    /// ajustes del rail; los cambios se aplican en vivo.
+    pub(crate) fn appearance_controls(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme();
+        ui.set_min_width(240.0);
+        ui.label(
+            egui::RichText::new("Theme")
+                .color(theme.text_muted)
+                .size(crate::theme::type_scale::SECONDARY),
+        );
+        for mode in crate::theme::ThemeMode::ALL {
+            if ui.radio(self.theme_mode == mode, mode.name()).clicked() {
+                self.theme_mode = mode;
+            }
+        }
+        ui.separator();
+        ui.label(
+            egui::RichText::new("Window opacity")
+                .color(theme.text_muted)
+                .size(crate::theme::type_scale::SECONDARY),
+        );
+        let mut opacity = self.window_opacity;
+        let slider = egui::Slider::new(
+            &mut opacity,
+            crate::theme::OPACITY_MIN..=crate::theme::OPACITY_MAX,
+        )
+        .step_by(crate::theme::OPACITY_STEP as f64)
+        .custom_formatter(|v, _| format!("{}%", (v * 100.0).round() as u32))
+        .custom_parser(|s| {
+            s.trim()
+                .trim_end_matches('%')
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .map(|v| if v > 1.0 { v / 100.0 } else { v })
+        });
+        if ui.add(slider).changed() {
+            self.set_window_opacity(opacity);
+        }
+        ui.label(
+            egui::RichText::new(appearance_opacity_hint(crate::util::is_wsl()))
+                .color(theme.text_muted)
+                .size(crate::theme::type_scale::STATUS),
+        );
+        ui.separator();
+        if ui.checkbox(&mut self.reduce_motion, "Reduce motion").changed() {
+            self.doc.status = if self.reduce_motion {
+                "Reduce motion: on".to_string()
+            } else {
+                "Reduce motion: off".to_string()
+            };
+        }
+    }
+
     /// UI-3 (v0.2.21): pastilla de atajo de teclado, p. ej. "ESC to close".
     fn kbd_hint(ui: &mut egui::Ui, text: &str, theme: &crate::theme::Theme) {
         egui::Frame::none()
@@ -2787,6 +2842,16 @@ impl EditorApp {
 /// los bordes con transparencia alfa (feathering), para que el logo se
 /// mezcle de forma limpia sin contornos ni bordes cuadrados sobre
 /// cualquier tema visual o color de fondo.
+/// Carapace S4: aviso bajo el control de opacidad. En WSLg la transparencia
+/// depende del compositor de Windows y puede no verse.
+pub fn appearance_opacity_hint(wsl: bool) -> &'static str {
+    if wsl {
+        "Transparency depends on your compositor. On WSLg it may have no effect."
+    } else {
+        "Transparency depends on your compositor."
+    }
+}
+
 pub fn cutout_dark_background(img: &image::RgbaImage) -> egui::ColorImage {
     let (w, h) = (img.width(), img.height());
     let mut pixels = Vec::with_capacity((w * h) as usize);
@@ -3426,13 +3491,8 @@ impl eframe::App for EditorApp {
                             ui.close_menu();
                         }
                         ui.separator();
-                        ui.menu_button("🎨 Theme", |ui| {
-                            for mode in crate::theme::ThemeMode::ALL {
-                                if ui.radio(self.theme_mode == mode, mode.name()).clicked() {
-                                    self.theme_mode = mode;
-                                    ui.close_menu();
-                                }
-                            }
+                        ui.menu_button("🎨 Appearance", |ui| {
+                            self.appearance_controls(ui);
                         });
                         ui.separator();
                         if ui
@@ -4016,6 +4076,31 @@ mod tests {
             (en_diagnostics - en_debugger).abs() <= 1.0,
             "el alto debe ser el mismo en las tres pestañas: diagnostics {en_diagnostics}, debugger {en_debugger}"
         );
+    }
+
+    /// Carapace S4: el aviso de opacidad menciona el compositor y en WSLg
+    /// advierte que la transparencia puede no verse.
+    #[test]
+    fn aviso_de_opacidad_menciona_el_compositor() {
+        assert_eq!(
+            appearance_opacity_hint(false),
+            "Transparency depends on your compositor."
+        );
+        assert!(appearance_opacity_hint(true).contains("WSLg"));
+    }
+
+    /// Carapace S4: los controles de apariencia se dibujan sin cambiar el
+    /// estado cuando nadie los toca.
+    #[test]
+    fn controles_de_apariencia_no_cambian_nada_sin_input() {
+        let ctx = egui::Context::default();
+        let mut app = EditorApp::default();
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.appearance_controls(ui));
+        });
+        assert_eq!(app.window_opacity, 1.0);
+        assert_eq!(app.theme_mode, crate::theme::ThemeMode::Tidepool);
+        assert!(!app.reduce_motion);
     }
 
     #[test]
