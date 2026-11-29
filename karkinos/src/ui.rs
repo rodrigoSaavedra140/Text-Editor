@@ -535,7 +535,7 @@ impl EditorApp {
             .rounding(egui::Rounding::same(4.0))
             .inner_margin(egui::Margin::symmetric(6.0, 2.0))
             .show(ui, |ui| {
-                ui.label(egui::RichText::new(text).color(theme.text_muted).size(11.0));
+                ui.label(egui::RichText::new(text).color(theme.text_muted).size(crate::theme::type_scale::STATUS));
             });
     }
 
@@ -567,7 +567,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new("💡 Quick Fix / Code Actions (Ctrl+.)")
                         .color(theme.text_muted)
-                        .size(12.0),
+                        .size(crate::theme::type_scale::SECONDARY),
                 );
                 ui.add_space(6.0);
 
@@ -648,7 +648,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new("✏ Rename Symbol (Shift+F6)")
                         .color(theme.text_muted)
-                        .size(12.0),
+                        .size(crate::theme::type_scale::SECONDARY),
                 );
                 ui.add_space(4.0);
                 ui.label("Enter new name for symbol:");
@@ -936,7 +936,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new("ƒ Document Symbols (Ctrl+Shift+O)")
                         .color(theme.text_muted)
-                        .size(12.0),
+                        .size(crate::theme::type_scale::SECONDARY),
                 );
                 ui.add_space(4.0);
 
@@ -1032,7 +1032,7 @@ impl EditorApp {
                     ui.label(
                         egui::RichText::new(&diff_state.rel_name)
                             .color(theme.text)
-                            .size(12.5)
+                            .size(crate::theme::type_scale::SECONDARY)
                             .strong(),
                     )
                     .on_hover_text(diff_state.file_path.display().to_string());
@@ -1056,7 +1056,7 @@ impl EditorApp {
                     ui.label(
                         egui::RichText::new("No changes detected in this file")
                             .color(theme.text_muted)
-                            .size(11.5),
+                            .size(crate::theme::type_scale::SECONDARY),
                     );
                     return;
                 }
@@ -1094,7 +1094,7 @@ impl EditorApp {
                                     ui.label(
                                         egui::RichText::new(&line.text)
                                             .monospace()
-                                            .size(11.5)
+                                            .size(crate::theme::type_scale::SECONDARY)
                                             .color(color),
                                     );
                                 });
@@ -1152,7 +1152,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new("Command Palette (Ctrl+Shift+P / F1)")
                         .color(theme.text_muted)
-                        .size(12.0),
+                        .size(crate::theme::type_scale::SECONDARY),
                 );
                 ui.add_space(4.0);
 
@@ -1417,10 +1417,9 @@ impl EditorApp {
 
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("SEARCH IN WORKSPACE")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Search in workspace")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             let arrow = if self.workspace_search.show_replace {
                 "▼"
@@ -1491,7 +1490,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new("Files to include")
                         .color(theme.text_muted)
-                        .size(11.0),
+                        .size(crate::theme::type_scale::STATUS),
                 );
                 let filter = ui.add_sized(
                     [ui.available_width(), 20.0],
@@ -1508,7 +1507,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new(summary)
                         .color(theme.success)
-                        .size(11.0),
+                        .size(crate::theme::type_scale::STATUS),
                 );
             }
         }
@@ -1553,7 +1552,7 @@ impl EditorApp {
                 self.workspace_search.files_scanned
             )
         };
-        ui.label(egui::RichText::new(status).color(theme.text_muted).size(11.0));
+        ui.label(egui::RichText::new(status).color(theme.text_muted).size(crate::theme::type_scale::STATUS));
         ui.add_space(2.0);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1568,7 +1567,7 @@ impl EditorApp {
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(header).color(theme.text).size(12.0),
+                            egui::RichText::new(header).color(theme.text).size(crate::theme::type_scale::SECONDARY),
                         )
                         .frame(false),
                     )
@@ -1585,7 +1584,7 @@ impl EditorApp {
                         egui::Label::new(
                             egui::RichText::new(text)
                                 .color(theme.text_muted)
-                                .size(11.0)
+                                .size(crate::theme::type_scale::STATUS)
                                 .monospace(),
                         )
                         .sense(egui::Sense::click()),
@@ -1626,10 +1625,9 @@ impl EditorApp {
     ) {
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("DOCUMENT SYMBOLS")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Document symbols")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_close_button(ui, "Close", theme).clicked() {
@@ -1653,7 +1651,7 @@ impl EditorApp {
             ui.label(
                 egui::RichText::new("No symbols found in current document")
                     .color(theme.text_muted)
-                    .size(11.0),
+                    .size(crate::theme::type_scale::STATUS),
             );
             return;
         }
@@ -1928,7 +1926,7 @@ impl EditorApp {
                     if !match_str.is_empty() {
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new(match_str).color(theme.text_muted).size(11.0),
+                            egui::RichText::new(match_str).color(theme.text_muted).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                     }
@@ -2061,7 +2059,7 @@ impl EditorApp {
                         egui::RichText::new(format!("{} {}", pill_prefix, status_text))
                             .color(status_color)
                             .strong()
-                            .size(11.0),
+                            .size(crate::theme::type_scale::STATUS),
                         theme,
                     );
 
@@ -2070,14 +2068,14 @@ impl EditorApp {
                             egui::RichText::new(action.display_name())
                                 .italics()
                                 .color(theme.text_muted)
-                                .size(11.0),
+                                .size(crate::theme::type_scale::STATUS),
                         );
                     } else if let Some(ref cmd) = self.cargo.runner.current_command_line {
                         ui.label(
                             egui::RichText::new(cmd)
                                 .italics()
                                 .color(theme.text_muted)
-                                .size(11.0),
+                                .size(crate::theme::type_scale::STATUS),
                         );
                     }
 
@@ -2089,7 +2087,7 @@ impl EditorApp {
                         self.cargo.active_tab == 0,
                         egui::RichText::new(term_tab_label)
                             .color(if self.cargo.active_tab == 0 { theme.text } else { theme.text_muted })
-                            .size(12.0),
+                            .size(crate::theme::type_scale::SECONDARY),
                         theme,
                     )
                     .clicked()
@@ -2111,7 +2109,7 @@ impl EditorApp {
                     if Self::dock_segmented_tab(
                         ui,
                         self.cargo.active_tab == 1,
-                        egui::RichText::new(diag_tab_label).color(diag_color).size(12.0),
+                        egui::RichText::new(diag_tab_label).color(diag_color).size(crate::theme::type_scale::SECONDARY),
                         theme,
                     )
                     .clicked()
@@ -2131,7 +2129,7 @@ impl EditorApp {
                         self.cargo.active_tab == 2,
                         egui::RichText::new(dap_label)
                             .color(if self.cargo.active_tab == 2 { theme.text } else { theme.text_muted })
-                            .size(12.0),
+                            .size(crate::theme::type_scale::SECONDARY),
                         theme,
                     )
                     .clicked()
@@ -3263,11 +3261,11 @@ impl eframe::App for EditorApp {
                         ui.add(egui::Image::new((tex.id(), egui::vec2(18.0, 18.0))));
                     }
                     ui.add_space(6.0);
-                    crate::title_bar::faux_bold_label(
+                    crate::title_bar::bold_label(
                         ui,
                         "Karkinos",
                         theme.text,
-                        egui::FontId::proportional(14.0),
+                        crate::theme::type_scale::BODY,
                         egui::Sense::hover(),
                     );
 
@@ -3489,11 +3487,11 @@ impl eframe::App for EditorApp {
                         let tab_response = tab_frame.show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let label = if is_active {
-                                    crate::title_bar::faux_bold_label(
+                                    crate::title_bar::bold_label(
                                         ui,
                                         &title,
                                         text_color,
-                                        egui::FontId::proportional(14.0),
+                                        crate::theme::type_scale::BODY,
                                         egui::Sense::click(),
                                     )
                                 } else {
@@ -3506,7 +3504,7 @@ impl eframe::App for EditorApp {
                                     switch_to = Some(idx);
                                 }
                                 if dirty {
-                                    ui.label(egui::RichText::new("●").color(theme.accent).size(10.0));
+                                    ui.label(egui::RichText::new("●").color(theme.accent).size(crate::theme::type_scale::STATUS));
                                 }
 
                                 // v0.2.52: trazos vectoriales (sin glifo de fuente),
@@ -3588,7 +3586,7 @@ impl eframe::App for EditorApp {
                             }
                             None => "Untitled".to_string(),
                         };
-                        ui.label(egui::RichText::new(crumb).color(theme.text_muted).size(12.0));
+                        ui.label(egui::RichText::new(crumb).color(theme.text_muted).size(crate::theme::type_scale::SECONDARY));
                     });
 
                     if let Some(idx) = switch_to {
@@ -3620,13 +3618,13 @@ impl eframe::App for EditorApp {
                     if self.doc.dirty {
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new("Modified ●").color(theme.accent).size(11.0),
+                            egui::RichText::new("Modified ●").color(theme.accent).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                     } else {
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new("Saved").color(theme.success).size(11.0),
+                            egui::RichText::new("Saved").color(theme.success).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                     }
@@ -3637,7 +3635,7 @@ impl eframe::App for EditorApp {
                             ui,
                             egui::RichText::new(format!("git: {branch}"))
                                 .color(theme.text_muted)
-                                .size(11.0),
+                                .size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                     }
@@ -3651,7 +3649,7 @@ impl eframe::App for EditorApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                egui::RichText::new("MAP").color(map_color).size(10.5),
+                                egui::RichText::new("MAP").color(map_color).size(crate::theme::type_scale::STATUS),
                             )
                             .fill(theme.badge_bg)
                             .rounding(egui::Rounding::same(4.0)),
@@ -3670,7 +3668,7 @@ impl eframe::App for EditorApp {
                         .unwrap_or_else(|| "(unsaved)".to_string());
                     crate::title_bar::status_pill(
                         ui,
-                        egui::RichText::new(&path_str).color(theme.text).size(11.0),
+                        egui::RichText::new(&path_str).color(theme.text).size(crate::theme::type_scale::STATUS),
                         &theme,
                     );
 
@@ -3682,7 +3680,7 @@ impl eframe::App for EditorApp {
                             self.editor_state.cursor_col + 1
                         ))
                         .color(theme.text_muted)
-                        .size(11.0),
+                        .size(crate::theme::type_scale::STATUS),
                         &theme,
                     );
 
@@ -3690,7 +3688,7 @@ impl eframe::App for EditorApp {
                         ui,
                         egui::RichText::new(format_size(self.doc.view_bytes))
                             .color(theme.text_muted)
-                            .size(11.0),
+                            .size(crate::theme::type_scale::STATUS),
                         &theme,
                     );
 
@@ -3699,7 +3697,7 @@ impl eframe::App for EditorApp {
                             ui,
                             egui::RichText::new("⚠ Changed on disk")
                                 .color(theme.warning)
-                                .size(11.0),
+                                .size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                         if ui.small_button("Reload").clicked() {
@@ -3710,7 +3708,7 @@ impl eframe::App for EditorApp {
                     if !self.doc.status.is_empty() {
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new(&self.doc.status).color(theme.text).size(11.0),
+                            egui::RichText::new(&self.doc.status).color(theme.text).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
                     }
@@ -3722,14 +3720,14 @@ impl eframe::App for EditorApp {
                         // Encoding
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new("UTF-8").color(theme.text_muted).size(11.0),
+                            egui::RichText::new("UTF-8").color(theme.text_muted).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
 
                         // Line Ending
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new(self.doc.line_ending.as_str()).color(theme.text_muted).size(11.0),
+                            egui::RichText::new(self.doc.line_ending.as_str()).color(theme.text_muted).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
 
@@ -3748,7 +3746,7 @@ impl eframe::App for EditorApp {
                         };
                         crate::title_bar::status_pill(
                             ui,
-                            egui::RichText::new(lang_badge).color(theme.text).size(11.0),
+                            egui::RichText::new(lang_badge).color(theme.text).size(crate::theme::type_scale::STATUS),
                             &theme,
                         );
 
@@ -3761,7 +3759,7 @@ impl eframe::App for EditorApp {
                             };
                             crate::title_bar::status_pill(
                                 ui,
-                                egui::RichText::new(lsp_text).color(lsp_color).size(11.0),
+                                egui::RichText::new(lsp_text).color(lsp_color).size(crate::theme::type_scale::STATUS),
                                 &theme,
                             );
                         }

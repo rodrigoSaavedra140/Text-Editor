@@ -192,7 +192,7 @@ pub fn search_field(
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(
                     egui::RichText::new("🔍")
-                        .size(12.0)
+                        .size(crate::theme::type_scale::SECONDARY)
                         .color(theme.text_muted),
                 );
                 let available = (ui.available_width() - 18.0).max(24.0);
@@ -203,7 +203,7 @@ pub fn search_field(
                         .text_color(theme.text)
                         .hint_text(
                             egui::RichText::new(hint)
-                                .size(11.5)
+                                .size(crate::theme::type_scale::SECONDARY)
                                 .color(theme.text_muted),
                         )
                         .desired_width(available),
@@ -315,7 +315,7 @@ fn chip(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
 pub fn section_label(ui: &mut egui::Ui, theme: &Theme, label: &str) {
     ui.label(
         egui::RichText::new(label)
-            .size(10.0)
+            .size(crate::theme::type_scale::STATUS)
             .strong()
             .color(theme.text_muted),
     );
@@ -402,7 +402,7 @@ fn extension_card_contents(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&card.title)
-                            .size(13.0)
+                            .size(crate::theme::type_scale::BODY)
                             .strong()
                             .color(theme.text),
                     )
@@ -412,7 +412,7 @@ fn extension_card_contents(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(format!("{} · v{}", card.publisher, card.version))
-                            .size(11.0)
+                            .size(crate::theme::type_scale::STATUS)
                             .color(theme.text_muted),
                     )
                     .truncate(true),
@@ -428,10 +428,10 @@ fn extension_card_contents(
                     }
                 }
                 CardState::Downloading => {
-                    ui.add(egui::Spinner::new().size(13.0));
+                    ui.add(egui::Spinner::new().size(crate::theme::type_scale::BODY));
                     ui.label(
                         egui::RichText::new("Downloading…")
-                            .size(10.5)
+                            .size(crate::theme::type_scale::STATUS)
                             .color(theme.text_muted),
                     );
                 }
@@ -503,12 +503,12 @@ fn extension_card_contents(
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(
                 egui::RichText::new("⬇")
-                    .size(10.0)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             );
             ui.label(
                 egui::RichText::new(format_count(downloads))
-                    .size(10.5)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             );
         });
@@ -531,7 +531,7 @@ fn compact_card_contents(content: &mut egui::Ui, theme: &Theme, title: &str, sub
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(title)
-                        .size(13.0)
+                        .size(crate::theme::type_scale::BODY)
                         .strong()
                         .color(theme.text),
                 )
@@ -539,7 +539,7 @@ fn compact_card_contents(content: &mut egui::Ui, theme: &Theme, title: &str, sub
             );
             ui.label(
                 egui::RichText::new(subtitle)
-                    .size(11.0)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             );
         });
@@ -560,7 +560,7 @@ pub fn empty_state(ui: &mut egui::Ui, theme: &Theme, icon: &str, title: &str, su
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new(title)
-                .size(13.0)
+                .size(crate::theme::type_scale::BODY)
                 .strong()
                 .color(theme.text),
         );
@@ -568,7 +568,7 @@ pub fn empty_state(ui: &mut egui::Ui, theme: &Theme, icon: &str, title: &str, su
         ui.add(
             egui::Label::new(
                 egui::RichText::new(subtitle)
-                    .size(10.5)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             )
             .wrap(true),

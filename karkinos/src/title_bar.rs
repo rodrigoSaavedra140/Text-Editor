@@ -356,24 +356,19 @@ pub fn status_pill(
         .response
 }
 
-/// UI-2 (v0.2.20): egui 0.27 no tiene pesos de fuente y el proyecto no
-/// incluye una cara Bold, así que `RichText::strong()` solo cambia el color
-/// y no engrosa nada. Para el énfasis del header se dibuja el mismo galley
-/// dos veces con medio píxel de desfase: un negrita simulado, sin assets.
-pub fn faux_bold_label(
+/// Carapace S3.2: etiqueta en Geist SemiBold (peso real, sin el negrita
+/// simulado de dos pasadas que usaba la UI-2).
+pub fn bold_label(
     ui: &mut egui::Ui,
     text: &str,
     color: egui::Color32,
-    font: egui::FontId,
+    size: f32,
     sense: egui::Sense,
 ) -> egui::Response {
-    const OFFSET: f32 = 0.6;
+    let font = crate::fonts::ui_semibold(ui, size);
     let galley = ui.fonts(|f| f.layout_no_wrap(text.to_owned(), font, color));
-    let desired = egui::vec2(galley.size().x + OFFSET, galley.size().y);
-    let (rect, response) = ui.allocate_exact_size(desired, sense);
-    let painter = ui.painter();
-    painter.galley(rect.min, galley.clone(), color);
-    painter.galley(rect.min + egui::vec2(OFFSET, 0.0), galley, color);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
+    ui.painter().galley(rect.min, galley, color);
     response
 }
 

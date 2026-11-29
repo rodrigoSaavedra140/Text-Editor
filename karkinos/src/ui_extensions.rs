@@ -34,10 +34,9 @@ impl EditorApp {
         // Search y Source Control: título en versalitas y cierre a la derecha.
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("EXTENSIONS")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Extensions")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_close_button(ui, "Close", theme).clicked() {
@@ -59,7 +58,7 @@ impl EditorApp {
         };
         ui.label(
             egui::RichText::new(counter)
-                .size(11.0)
+                .size(crate::theme::type_scale::STATUS)
                 .color(theme.text_muted),
         );
         ui.add_space(4.0);
@@ -222,7 +221,7 @@ impl EditorApp {
                                 "💡 Implement `karkinos_core::plugin::Plugin` and submit a PR to contribute!",
                             )
                             .italics()
-                            .size(10.0)
+                            .size(crate::theme::type_scale::STATUS)
                             .color(theme.text_muted),
                         );
                     }
@@ -247,7 +246,7 @@ impl EditorApp {
                                 if let Some(ref status) = self.extensions.open_vsx_status {
                                     ui.label(
                                         egui::RichText::new(status)
-                                            .size(10.0)
+                                            .size(crate::theme::type_scale::STATUS)
                                             .color(theme.text_muted),
                                     );
                                 }
@@ -411,8 +410,8 @@ mod tests {
         }
     }
 
-    /// T3 (S3): el encabezado usa el mismo lenguaje visual que "EXPLORER":
-    /// mayúsculas, 10 px, fuerte y `text_muted`.
+    /// Carapace S3.2/S5.4: el encabezado usa el mismo lenguaje visual que
+    /// "Explorer": sentence case, 13.5 px y `text`.
     #[test]
     fn encabezado_extensions_usa_el_estilo_del_explorer() {
         let theme = ThemeMode::Dark.theme();
@@ -436,17 +435,14 @@ mod tests {
         collect_text(&output.shapes, &mut texts);
         let header = texts
             .iter()
-            .find(|text| text.galley.text() == "EXTENSIONS")
+            .find(|text| text.galley.text() == "Extensions")
             .unwrap_or_else(|| {
                 let painted: Vec<_> = texts.iter().map(|t| t.galley.text()).collect();
-                panic!("no se pintó el encabezado EXTENSIONS; textos pintados: {painted:?}")
+                panic!("no se pintó el encabezado Extensions; textos pintados: {painted:?}")
             });
         let format = &header.galley.job.sections[0].format;
-        assert_eq!(format.font_id.size, 10.0, "el encabezado debe medir 10 px");
-        assert_eq!(
-            format.color, theme.text_muted,
-            "el encabezado debe usar theme.text_muted"
-        );
+        assert_eq!(format.font_id.size, 13.5, "el encabezado debe medir 13.5 px");
+        assert_eq!(format.color, theme.text, "el encabezado debe usar theme.text");
     }
 
     /// T5 (S4): el panel se renderiza sin pánico en las 3 pestañas y en todos

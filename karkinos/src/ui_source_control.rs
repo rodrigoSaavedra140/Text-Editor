@@ -18,10 +18,9 @@ impl EditorApp {
 
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("SOURCE CONTROL")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Source control")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_close_button(ui, "Close", theme).clicked() {
@@ -46,14 +45,14 @@ impl EditorApp {
         ui.label(
             egui::RichText::new(format!("🌿 {branch}"))
                 .color(theme.text)
-                .size(11.5)
+                .size(crate::theme::type_scale::SECONDARY)
                 .strong(),
         );
         if self.git_ui.is_loading {
             ui.label(
                 egui::RichText::new("Loading…")
                     .color(theme.text_muted)
-                    .size(10.0),
+                    .size(crate::theme::type_scale::STATUS),
             );
         }
         ui.add_space(4.0);
@@ -77,7 +76,7 @@ impl EditorApp {
             ui.label(
                 egui::RichText::new(format!("⚠ {error}"))
                     .color(theme.danger)
-                    .size(10.5),
+                    .size(crate::theme::type_scale::STATUS),
             );
         }
         ui.separator();
@@ -86,7 +85,7 @@ impl EditorApp {
             ui.label(
                 egui::RichText::new("No changes")
                     .color(theme.text_muted)
-                    .size(11.0),
+                    .size(crate::theme::type_scale::STATUS),
             );
         } else {
             let mut open_path: Option<std::path::PathBuf> = None;
@@ -103,14 +102,14 @@ impl EditorApp {
                                 egui::RichText::new(badge)
                                     .color(badge_color)
                                     .monospace()
-                                    .size(10.0)
+                                    .size(crate::theme::type_scale::STATUS)
                                     .strong(),
                             );
                             let file = ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(&entry.rel_path)
                                         .color(theme.text)
-                                        .size(11.5),
+                                        .size(crate::theme::type_scale::SECONDARY),
                                 )
                                 .wrap(false)
                                 .sense(egui::Sense::click()),
