@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Karkinos: faceted crab holding a fountain-pen nib">
+  <path d="M87.7 114.8 A56 56 0 1 1 114.8 87.7" fill="none" stroke="#B3301E" stroke-width="5"/>
+  <g>
+    <path d="M64 18 84 24 96 20 90 32 106 38 88 42 92 52 80 54 76 68 64 76 52 68 48 54 36 52 40 42 22 38 38 32 32 20 44 24Z" fill="#B3301E"/>
+    <path d="M64 18 48 26 60 44Z" fill="#F0642E"/>
+    <path d="M64 18 82 26 64 44Z" fill="#B3301E"/>
+    <path d="M48 26 22 38 44 42Z" fill="#F0642E"/>
+    <path d="M82 26 106 38 84 42Z" fill="#7A1D14"/>
+    <path d="M44 42 60 44 54 58Z" fill="#B3301E"/>
+    <path d="M44 42 54 58 46 64Z" fill="#7A1D14"/>
+    <path d="M84 42 64 44 72 58Z" fill="#B3301E"/>
+    <path d="M84 42 72 58 80 66Z" fill="#F0642E"/>
+    <path d="M54 58 72 58 64 76Z" fill="#B3301E"/>
+  </g>
+  <g>
+    <path d="M40 44 18 44 4 58 12 70 34 64 44 68 38 58 42 50Z" fill="#B3301E"/>
+    <path d="M40 44 18 44 22 58Z" fill="#F0642E"/>
+    <path d="M38 58 34 64 42 62Z" fill="#7A1D14"/>
+    <path d="M32 70 12 72 6 86 18 96 38 88 46 80 40 80Z" fill="#B3301E"/>
+    <path d="M32 70 12 72 16 84Z" fill="#7A1D14"/>
+    <path d="M88 44 110 44 122 58 114 70 92 64 82 68 88 58 84 50Z" fill="#B3301E"/>
+    <path d="M88 44 110 44 106 58Z" fill="#7A1D14"/>
+    <path d="M96 70 116 72 122 86 110 96 90 88 82 80 88 80Z" fill="#B3301E"/>
+    <path d="M96 70 116 72 112 84Z" fill="#F0642E"/>
+  </g>
+  <path d="M35 52 43 57 50 69 43 65Z" fill="#7A1D14"/>
+  <path d="M43 58 53 63 57 90 48 80 45 68Z" fill="#EFDDC4" stroke="#7A1D14" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M49 68 55 86" fill="none" stroke="#7A1D14" stroke-width="1.6"/>
+  <circle cx="50" cy="70" r="1.4" fill="#7A1D14"/>
+  <g fill="#7A1D14">
+    <rect x="50.8" y="89.9" width="28.4" height="4.2"/>
+    <rect x="44.8" y="95.9" width="44.4" height="4.2"/>
+    <rect x="38.8" y="101.9" width="72.4" height="4.2"/>
+  </g>
+  <g fill="#EFDDC4">
+    <rect x="52" y="91" width="26" height="2"/>
+    <rect x="46" y="97" width="42" height="2"/>
+    <rect x="40" y="103" width="70" height="2"/>
+  </g>
+  <g>
+    <path d="M38 46 60 52 50 66 42 60Z" fill="#7A1D14"/>
+    <path d="M90 46 68 52 78 66 86 60Z" fill="#7A1D14"/>
+    <path d="M41 49 56 55 47 62Z" fill="#EFDDC4"/>
+    <path d="M87 49 72 55 81 62Z" fill="#EFDDC4"/>
+  </g>
+</svg>
