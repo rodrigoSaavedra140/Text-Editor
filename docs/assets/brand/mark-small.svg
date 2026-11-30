@@ -1,15 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Karkinos crab mark">
-  <circle cx="64" cy="64" r="56" fill="none" stroke="#B3301E" stroke-width="6"/>
-  <path d="M64 24 84 30 98 26 91 40 106 48 88 52 91 62 78 66 72 82 64 90 56 82 50 66 37 62 40 52 22 48 37 40 30 26 44 30Z" fill="#B3301E"/>
-  <path d="M64 24 48 34 62 56Z" fill="#F0642E"/>
-  <path d="M64 24 82 34 64 56Z" fill="#B3301E"/>
-  <path d="M48 34 22 48 44 52Z" fill="#F0642E"/>
-  <path d="M82 34 106 48 84 52Z" fill="#7A1D14"/>
-  <path d="M44 52 62 56 52 74Z" fill="#B3301E"/>
-  <path d="M84 52 66 56 76 74Z" fill="#7A1D14"/>
-  <path d="M52 74 76 74 64 90Z" fill="#B3301E"/>
-  <path d="M30 50 62 62 44 82 36 72Z" fill="#7A1D14"/>
-  <path d="M98 50 66 62 84 82 92 72Z" fill="#7A1D14"/>
-  <path d="M36 56 57 63 45 76Z" fill="#EFDDC4"/>
-  <path d="M92 56 71 63 83 76Z" fill="#EFDDC4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Karkinos">
+  <circle cx="64" cy="64" r="57" fill="#150A0A" stroke="#B3301E" stroke-width="6"/>
+  <!-- Bold centered crab crest for 16-32px favicon legibility -->
+  <path d="M64 26 L94 42 L106 36 L101 50 L112 56 L93 67 L81 84 L64 95 L47 84 L35 67 L16 56 L27 50 L22 36 L34 42 Z" fill="#B3301E"/>
+  <path d="M64 26 L94 42 L64 62 Z" fill="#F0642E"/>
+  <path d="M16 56 L34 42 L38 58 Z" fill="#F0642E"/>
+  <path d="M94 42 L112 56 L90 58 Z" fill="#F0642E"/>
+  <!-- Deep dark eye mask + crisp large almond eyes -->
+  <path d="M31 56 L64 73 L97 56 L83 79 L64 87 L45 79 Z" fill="#150A0A"/>
+  <path d="M41 63 Q52 67 57 76 Q46 76.5 41 63 Z" fill="#EFDDC4"/>
+  <path d="M87 63 Q76 67 71 76 Q82 76.5 87 63 Z" fill="#EFDDC4"/>
 </svg>

@@ -1,46 +1,71 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Karkinos: faceted crab holding a fountain-pen nib">
-  <path d="M87.7 114.8 A56 56 0 1 1 114.8 87.7" fill="none" stroke="#B3301E" stroke-width="5"/>
+  <circle cx="64" cy="64" r="57" fill="#150A0A"/>
+  <path d="M82 118 A57 57 0 1 1 114.6 90.2" fill="none" stroke="#B3301E" stroke-width="4.5" stroke-linecap="butt"/>
+
+  <!-- Faceted crab head (clean symmetric crown, sharp side horns, dark eye mask) -->
   <g>
-    <path d="M64 18 84 24 96 20 90 32 106 38 88 42 92 52 80 54 76 68 64 76 52 68 48 54 36 52 40 42 22 38 38 32 32 20 44 24Z" fill="#B3301E"/>
-    <path d="M64 18 48 26 60 44Z" fill="#F0642E"/>
-    <path d="M64 18 82 26 64 44Z" fill="#B3301E"/>
-    <path d="M48 26 22 38 44 42Z" fill="#F0642E"/>
-    <path d="M82 26 106 38 84 42Z" fill="#7A1D14"/>
-    <path d="M44 42 60 44 54 58Z" fill="#B3301E"/>
-    <path d="M44 42 54 58 46 64Z" fill="#7A1D14"/>
-    <path d="M84 42 64 44 72 58Z" fill="#B3301E"/>
-    <path d="M84 42 72 58 80 66Z" fill="#F0642E"/>
-    <path d="M54 58 72 58 64 76Z" fill="#B3301E"/>
+    <!-- Head base silhouette -->
+    <path d="M64 21 L85 32 L92 27 L89 35 L100 39 L86 46 L78 57 L64 64 L50 57 L42 46 L28 39 L39 35 L36 27 L43 32 Z" fill="#B3301E"/>
+    <!-- Lit faceted planes -->
+    <path d="M64 21 L85 32 L64 46 Z" fill="#F0642E"/>
+    <path d="M64 21 L43 32 L54 37 Z" fill="#F0642E"/>
+    <path d="M85 32 L100 39 L84 42 Z" fill="#F0642E"/>
+    <path d="M28 39 L43 32 L45 41 Z" fill="#F0642E"/>
+    <!-- Deep eye-socket V-mask carved in #150A0A for fierce contrast -->
+    <path d="M39 40 L64 52 L89 40 L79 55 L64 60 L49 55 Z" fill="#150A0A"/>
+    <!-- Lower chin facet -->
+    <path d="M64 56 L76 53 L64 64 L52 53 Z" fill="#B3301E"/>
+    <path d="M64 56 L76 53 L64 64 Z" fill="#F0642E"/>
+    <!-- Stern cream almond eyes -->
+    <path d="M47 45 Q54 47.5 57 52.5 Q50.5 53 47 45 Z" fill="#EFDDC4"/>
+    <path d="M81 45 Q74 47.5 71 52.5 Q77.5 53 81 45 Z" fill="#EFDDC4"/>
   </g>
+
+  <!-- Fountain pen (angled diagonally behind and through left claw, well clear of eye) -->
   <g>
-    <path d="M40 44 18 44 4 58 12 70 34 64 44 68 38 58 42 50Z" fill="#B3301E"/>
-    <path d="M40 44 18 44 22 58Z" fill="#F0642E"/>
-    <path d="M38 58 34 64 42 62Z" fill="#7A1D14"/>
-    <path d="M32 70 12 72 6 86 18 96 38 88 46 80 40 80Z" fill="#B3301E"/>
-    <path d="M32 70 12 72 16 84Z" fill="#7A1D14"/>
-    <path d="M88 44 110 44 122 58 114 70 92 64 82 68 88 58 84 50Z" fill="#B3301E"/>
-    <path d="M88 44 110 44 106 58Z" fill="#7A1D14"/>
-    <path d="M96 70 116 72 122 86 110 96 90 88 82 80 88 80Z" fill="#B3301E"/>
-    <path d="M96 70 116 72 112 84Z" fill="#F0642E"/>
+    <!-- Pen cap top protruding above left claw -->
+    <path d="M23 44 L29 40 L37 52 L31 56 Z" fill="#B3301E"/>
+    <path d="M24.2 43.2 L29.2 39.8 L30.8 42.1 L25.8 45.5 Z" fill="#EFDDC4"/>
+    <path d="M26.8 47 L31.8 43.6 L33 45.4 L28 48.8 Z" fill="#F0642E"/>
+    <!-- Pen lower barrel between claw and nib -->
+    <path d="M39 64 L45 60 L53 76 L46 79 Z" fill="#B3301E"/>
+    <path d="M42.5 61.5 L45 60 L53 76 L50.5 77 Z" fill="#F0642E"/>
+    <!-- Cream nib collar -->
+    <path d="M45.5 78.5 L53.2 75 L54.6 77.8 L46.9 81.3 Z" fill="#EFDDC4"/>
+    <!-- Cream fountain-pen nib with crisp breather hole and slit -->
+    <path d="M47.4 81.8 L54.8 78.4 L57.5 94.2 L47.2 87.6 Z" fill="#EFDDC4"/>
+    <path d="M52.3 84.5 L57.5 94.2" stroke="#150A0A" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="51.9" cy="84" r="1.45" fill="#150A0A"/>
   </g>
-  <path d="M35 52 43 57 50 69 43 65Z" fill="#7A1D14"/>
-  <path d="M43 58 53 63 57 90 48 80 45 68Z" fill="#EFDDC4" stroke="#7A1D14" stroke-width="1.4" stroke-linejoin="round"/>
-  <path d="M49 68 55 86" fill="none" stroke="#7A1D14" stroke-width="1.6"/>
-  <circle cx="50" cy="70" r="1.4" fill="#7A1D14"/>
-  <g fill="#7A1D14">
-    <rect x="50.8" y="89.9" width="28.4" height="4.2"/>
-    <rect x="44.8" y="95.9" width="44.4" height="4.2"/>
-    <rect x="38.8" y="101.9" width="72.4" height="4.2"/>
+
+  <!-- Left claw (sweeping curved pincer gripping the pen, clear dark separation from head) -->
+  <g>
+    <!-- Outer curved arm -->
+    <path d="M9 71 C11 56 20 49 34 53 L38 61 C28 63 26 74 37 81 L46 84 C32 88 21 82 17 70 Z" fill="#B3301E"/>
+    <path d="M10 68 C13 55 21 50 34 53 L36 58 C24 56 17 61 13 69 Z" fill="#F0642E"/>
+    <!-- Lower outer talon -->
+    <path d="M15 74 C14 85 20 94 31 99 C24 91 21 83 22 76 Z" fill="#B3301E"/>
+    <path d="M15 74 C16 82 19 88 24 93 C20 86 19 81 19.5 75 Z" fill="#F0642E"/>
+    <!-- Inner pincer finger hugging the pen barrel -->
+    <path d="M36 56 C46 58 53 66 53 75 C49 69 44 65 36 63 Z" fill="#B3301E"/>
+    <path d="M36 56 C45 58 51 64 52 71 C47 65 42 61 36 60 Z" fill="#F0642E"/>
   </g>
+
+  <!-- Right claw (bold symmetric sweeping crab pincer with armor ridge) -->
+  <g>
+    <!-- Upper outer armor segment -->
+    <path d="M83 56 C94 49 109 53 116 69 C108 61 98 59 86 64 Z" fill="#B3301E"/>
+    <path d="M84 56 C94 50 107 53 114 64 C105 57 95 56 85 60 Z" fill="#F0642E"/>
+    <!-- Main sweeping claw pincer -->
+    <path d="M74 79 C81 66 95 62 108 66 C116 74 115 88 103 99 C105 89 103 80 96 76 C93 87 87 95 79 101 C85 91 88 83 89 75 C83 76 78 78 74 79 Z" fill="#B3301E"/>
+    <path d="M76 77 C83 66 96 63 107 67 C101 69 94 70 89 73 C84 74 79 76 76 77 Z" fill="#F0642E"/>
+    <path d="M108 66 C115 74 114 86 105 96 C109 86 109 76 104 69 Z" fill="#F0642E"/>
+  </g>
+
+  <!-- Three crisp staggered ink lines written by the nib, exiting the broken ring -->
   <g fill="#EFDDC4">
-    <rect x="52" y="91" width="26" height="2"/>
-    <rect x="46" y="97" width="42" height="2"/>
-    <rect x="40" y="103" width="70" height="2"/>
-  </g>
-  <g>
-    <path d="M38 46 60 52 50 66 42 60Z" fill="#7A1D14"/>
-    <path d="M90 46 68 52 78 66 86 60Z" fill="#7A1D14"/>
-    <path d="M41 49 56 55 47 62Z" fill="#EFDDC4"/>
-    <path d="M87 49 72 55 81 62Z" fill="#EFDDC4"/>
+    <path d="M59 93 L82 92.6 L81 95 L59.5 95 Z"/>
+    <path d="M48 98.5 L77 98.2 L76 100.6 L47 100.6 Z"/>
+    <path d="M42 104 L100 103.6 L98.5 106 L41 106 Z"/>
   </g>
 </svg>
