@@ -64,13 +64,17 @@ pub struct OpenVsxClient;
 impl OpenVsxClient {
     /// Performs an Open VSX search query (e.g. `rust`, `theme`, `cargo`).
     pub fn search(query: &str, size: usize) -> Result<OpenVsxSearchResult, String> {
-        let trimmed = query.trim();
-        let query_param = if trimmed.is_empty() { "rust" } else { trimmed };
-        let url = format!(
-            "https://open-vsx.org/api/-/search?query={}&size={}",
-            urlencode(query_param),
-            size.clamp(1, 50)
-        );
+        Self::search_in_category(query, None, size)
+    }
+
+    /// Búsqueda en Open VSX, opcionalmente limitada a una categoría (por
+    /// ejemplo `Themes`). Ver `search_url`.
+    pub fn search_in_category(
+        query: &str,
+        category: Option<&str>,
+        size: usize,
+    ) -> Result<OpenVsxSearchResult, String> {
+        let url = search_url(query, category, size);
 
         let body = https_agent()
             .get(&url)
@@ -121,6 +125,36 @@ impl OpenVsxClient {
             .map_err(|e| format!("Failed to write {}: {}", destination.display(), e))?;
 
         Ok(())
+    }
+}
+
+/// URL de búsqueda de Open VSX. Sin categoría, una búsqueda vacía busca
+/// `rust` (lo de siempre). Con categoría la búsqueda vacía se permite y
+/// ordena por cantidad de descargas, para mostrar primero lo más usado.
+/// `size` se limita a 1–50.
+pub fn search_url(query: &str, category: Option<&str>, size: usize) -> String {
+    let trimmed = query.trim();
+    let size = size.clamp(1, 50);
+    match category {
+        None => {
+            let query_param = if trimmed.is_empty() { "rust" } else { trimmed };
+            format!(
+                "https://open-vsx.org/api/-/search?query={}&size={}",
+                urlencode(query_param),
+                size
+            )
+        }
+        Some(category) if trimmed.is_empty() => format!(
+            "https://open-vsx.org/api/-/search?category={}&size={}&sortBy=downloadCount&sortOrder=desc",
+            urlencode(category),
+            size
+        ),
+        Some(category) => format!(
+            "https://open-vsx.org/api/-/search?query={}&category={}&size={}",
+            urlencode(trimmed),
+            urlencode(category),
+            size
+        ),
     }
 }
 
@@ -305,5 +339,28 @@ mod tests {
         let res = parse_search_json(empty_payload).expect("should parse empty array");
         assert_eq!(res.total, 0);
         assert!(res.extensions.is_empty());
+    }
+
+    /// S9: la URL de búsqueda. Sin categoría se conserva lo de siempre
+    /// (búsqueda vacía → `rust`); con `Themes` se filtra por categoría, la
+    /// búsqueda vacía se permite y se ordena por descargas.
+    #[test]
+    fn search_url_con_y_sin_categoria() {
+        assert_eq!(
+            search_url("", None, 25),
+            "https://open-vsx.org/api/-/search?query=rust&size=25"
+        );
+        assert_eq!(
+            search_url("rust analyzer", None, 99),
+            "https://open-vsx.org/api/-/search?query=rust%20analyzer&size=50"
+        );
+        assert_eq!(
+            search_url("  ", Some("Themes"), 25),
+            "https://open-vsx.org/api/-/search?category=Themes&size=25&sortBy=downloadCount&sortOrder=desc"
+        );
+        assert_eq!(
+            search_url("night owl", Some("Themes"), 25),
+            "https://open-vsx.org/api/-/search?query=night%20owl&category=Themes&size=25"
+        );
     }
 }
