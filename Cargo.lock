@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "karkinos"
-version = "0.2.85"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "eframe",
@@ -1443,7 +1443,7 @@ dependencies = [
 
 [[package]]
 name = "karkinos-core"
-version = "0.2.85"
+version = "0.3.0"
 dependencies = [
  "karkinos-exthost-protocol",
  "libc",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "karkinos-exthost"
-version = "0.2.85"
+version = "0.3.0"
 dependencies = [
  "karkinos-core",
  "karkinos-exthost-protocol",
@@ -1471,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "karkinos-exthost-protocol"
-version = "0.2.85"
+version = "0.3.0"
 
 [[package]]
 name = "khronos-egl"
