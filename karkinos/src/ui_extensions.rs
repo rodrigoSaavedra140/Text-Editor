@@ -11,6 +11,32 @@ use crate::ui_components::{
     segmented_control, CardAction, CardState, ExtensionCard, PillKind,
 };
 
+/// S2: texto y color de la línea de compatibilidad de una tarjeta del
+/// Marketplace. Lo que funciona va en `success`, lo parcial en `warning` y el
+/// resto en `text_muted`.
+fn compatibility_line(
+    state: &crate::extensions_service::CompatState,
+    theme: &crate::theme::Theme,
+) -> (String, egui::Color32) {
+    use crate::extension_themes::{
+        compatibility_label, COMPATIBILITY_CHECKING, COMPATIBILITY_UNKNOWN,
+    };
+    use crate::extensions_service::CompatState;
+    use karkinos_core::extension_manifest::Compatibility;
+    match state {
+        CompatState::Pending => (COMPATIBILITY_CHECKING.to_string(), theme.text_muted),
+        CompatState::Failed => (COMPATIBILITY_UNKNOWN.to_string(), theme.text_muted),
+        CompatState::Ready(compatibility) => {
+            let color = match compatibility {
+                Compatibility::Themes { partial: false, .. } => theme.success,
+                Compatibility::Themes { partial: true, .. } => theme.warning,
+                _ => theme.text_muted,
+            };
+            (compatibility_label(compatibility), color)
+        }
+    }
+}
+
 /// Versión a partir del nombre `<name>-<version>.vsix`, para los paquetes
 /// cuyo manifiesto no se pudo leer.
 fn version_from_file_name(file_name: &str) -> String {
@@ -387,6 +413,20 @@ impl EditorApp {
                                     }
                                     CardAction::None => {}
                                 }
+                                // S2: si funciona en Karkinos, antes de descargarla.
+                                let (line, color) = compatibility_line(
+                                    &self.extensions.compatibility(ext),
+                                    theme,
+                                );
+                                ui.horizontal(|ui| {
+                                    ui.add_space(12.0);
+                                    ui.label(
+                                        egui::RichText::new(line)
+                                            .size(crate::theme::type_scale::STATUS)
+                                            .color(color),
+                                    );
+                                });
+                                ui.add_space(4.0);
                             }
                             ui.spacing_mut().item_spacing.y = gap;
                         }
@@ -440,6 +480,7 @@ mod tests {
                 description: "Rust language support: completion, diagnostics and more.".to_string(),
                 download_url: "https://example.com/rust-analyzer.vsix".to_string(),
                 download_count: 1_200_000,
+                manifest_url: String::new(),
             },
             OpenVsxExtension {
                 namespace: "esbenp".to_string(),
@@ -449,6 +490,7 @@ mod tests {
                 description: "Code formatter using prettier.".to_string(),
                 download_url: "https://example.com/prettier.vsix".to_string(),
                 download_count: 34_500,
+                manifest_url: String::new(),
             },
             OpenVsxExtension {
                 namespace: "vadimcn".to_string(),
@@ -458,6 +500,7 @@ mod tests {
                 description: "Native debugger based on LLDB.".to_string(),
                 download_url: "https://example.com/lldb.vsix".to_string(),
                 download_count: 812,
+                manifest_url: String::new(),
             },
         ]
     }
@@ -554,6 +597,80 @@ mod tests {
                     });
                 }
             }
+        }
+    }
+
+    /// S2: cada tarjeta del Marketplace dice, debajo de la descripción, si
+    /// la extensión funciona en Karkinos, con el color que le toca.
+    #[test]
+    fn marketplace_muestra_la_compatibilidad_de_cada_resultado() {
+        use crate::extensions_service::CompatState;
+        use karkinos_core::extension_manifest::Compatibility;
+
+        let theme = ThemeMode::Dark.theme();
+        let mut results = sample_results();
+        for ext in &mut results {
+            ext.manifest_url = format!("https://example.com/{}/package.json", ext.name);
+        }
+        let mut pending = results[0].clone();
+        pending.name = "pending".to_string();
+        pending.display_name = "Pending".to_string();
+        let mut bare = results[0].clone();
+        bare.name = "bare".to_string();
+        bare.display_name = "Bare".to_string();
+        bare.manifest_url = String::new();
+        results.push(pending);
+        results.push(bare);
+
+        let mut app = EditorApp::default();
+        app.plugin_manager = karkinos_core::plugin::PluginManager::new();
+        app.extensions_tab = 2;
+        app.extensions.set_compatibility(
+            &results[0],
+            CompatState::Ready(Compatibility::NeedsExtensionHost),
+        );
+        app.extensions.set_compatibility(
+            &results[1],
+            CompatState::Ready(Compatibility::Themes { count: 2, partial: false }),
+        );
+        app.extensions.set_compatibility(
+            &results[2],
+            CompatState::Ready(Compatibility::Themes { count: 1, partial: true }),
+        );
+        app.extensions.open_vsx_results = results;
+
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(360.0, 1600.0),
+            )),
+            ..Default::default()
+        };
+        let mut closed = false;
+        let output = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                app.render_extensions_tab(ui, &theme, &mut closed);
+            });
+        });
+
+        let mut shapes = Vec::new();
+        collect_text(&output.shapes, &mut shapes);
+        let painted: Vec<&str> = shapes.iter().map(|t| t.galley.text()).collect();
+        for (expected, color) in [
+            ("Not supported yet: needs the VS Code extension host (JavaScript)", theme.text_muted),
+            ("Works in Karkinos: 2 color themes", theme.success),
+            ("Partly works: 1 color theme; other features need VS Code", theme.warning),
+            ("Checking compatibility…", theme.text_muted),
+            ("Couldn't check compatibility", theme.text_muted),
+        ] {
+            let shape = shapes
+                .iter()
+                .find(|t| t.galley.text() == expected)
+                .unwrap_or_else(|| panic!("falta {expected:?}; se pintó: {painted:?}"));
+            let format = &shape.galley.job.sections[0].format;
+            assert_eq!(format.color, color, "color de {expected:?}");
+            assert_eq!(format.font_id.size, crate::theme::type_scale::STATUS, "tamaño de {expected:?}");
         }
     }
 

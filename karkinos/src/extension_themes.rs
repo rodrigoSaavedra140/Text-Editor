@@ -258,6 +258,36 @@ pub fn package_summary(package: &InstalledPackage, usable_themes: usize) -> Stri
     summary
 }
 
+/// S2: línea de una tarjeta del Marketplace mientras se baja su `package.json`.
+pub const COMPATIBILITY_CHECKING: &str = "Checking compatibility…";
+/// S2: línea de una tarjeta del Marketplace sin manifiesto o cuyo
+/// manifiesto no se pudo bajar o leer.
+pub const COMPATIBILITY_UNKNOWN: &str = "Couldn't check compatibility";
+
+/// S2: línea de una tarjeta del Marketplace que dice, antes de descargar,
+/// qué puede usar Karkinos de la extensión.
+pub fn compatibility_label(
+    compatibility: &karkinos_core::extension_manifest::Compatibility,
+) -> String {
+    use karkinos_core::extension_manifest::Compatibility;
+    match compatibility {
+        Compatibility::Themes { count, partial: false } => {
+            format!("Works in Karkinos: {}", color_theme_count(*count))
+        }
+        Compatibility::Themes { count, partial: true } => format!(
+            "Partly works: {}; other features need VS Code",
+            color_theme_count(*count)
+        ),
+        Compatibility::NeedsExtensionHost => {
+            "Not supported yet: needs the VS Code extension host (JavaScript)".to_string()
+        }
+        Compatibility::UnsupportedContributions(kinds) => {
+            format!("Not supported yet: contributes {}", join_with_and(kinds))
+        }
+        Compatibility::Empty => "Nothing Karkinos can use".to_string(),
+    }
+}
+
 /// `["a"]` → `a`; `["a", "b"]` → `a and b`; `["a", "b", "c"]` → `a, b and c`.
 fn join_with_and(items: &[&str]) -> String {
     match items {
@@ -721,6 +751,37 @@ pub(crate) mod tests {
             theme_errors,
             superseded_by: None,
         }
+    }
+
+    /// S2: la línea de compatibilidad de cada tarjeta del Marketplace.
+    #[test]
+    fn compatibility_label_dice_si_funciona_antes_de_descargar() {
+        use karkinos_core::extension_manifest::Compatibility;
+        assert_eq!(
+            compatibility_label(&Compatibility::Themes { count: 1, partial: false }),
+            "Works in Karkinos: 1 color theme"
+        );
+        assert_eq!(
+            compatibility_label(&Compatibility::Themes { count: 3, partial: false }),
+            "Works in Karkinos: 3 color themes"
+        );
+        assert_eq!(
+            compatibility_label(&Compatibility::Themes { count: 2, partial: true }),
+            "Partly works: 2 color themes; other features need VS Code"
+        );
+        assert_eq!(
+            compatibility_label(&Compatibility::NeedsExtensionHost),
+            "Not supported yet: needs the VS Code extension host (JavaScript)"
+        );
+        assert_eq!(
+            compatibility_label(&Compatibility::UnsupportedContributions(vec![
+                "grammars", "snippets"
+            ])),
+            "Not supported yet: contributes grammars and snippets"
+        );
+        assert_eq!(compatibility_label(&Compatibility::Empty), "Nothing Karkinos can use");
+        assert_eq!(COMPATIBILITY_CHECKING, "Checking compatibility…");
+        assert_eq!(COMPATIBILITY_UNKNOWN, "Couldn't check compatibility");
     }
 
     /// S8: la línea de cada paquete en Installed.
