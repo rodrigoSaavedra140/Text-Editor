@@ -201,6 +201,9 @@ pub struct EditorApp {
     pub extensions_tab: usize,
     // S9 (Roadmap v0.2.72): estado y operaciones de Open VSX / `.vsix`.
     pub extensions: crate::extensions_service::ExtensionsService,
+    // Paquetes `.vsix` instalados y los temas de color que aportan. Se lee
+    // al arrancar, tras una descarga o un borrado, nunca por frame.
+    pub extension_catalog: crate::extension_themes::ExtensionCatalog,
     // S1 (auto-actualización): chequeo del último release publicado y
     // estado del botón de update de la barra de título.
     pub updates: crate::update_service::UpdateService,
@@ -906,6 +909,7 @@ impl Default for EditorApp {
             plugin_manager: karkinos_core::plugin::PluginManager::with_default_plugins(),
             extensions_tab: 0,
             extensions: crate::extensions_service::ExtensionsService::default(),
+            extension_catalog: crate::extension_themes::ExtensionCatalog::default(),
             updates: crate::update_service::UpdateService::default(),
             force_close: false,
             terminal_pending_command: None,
@@ -1184,7 +1188,125 @@ impl EditorApp {
 
     /// S5 (Etapa 2): Retorna la paleta de colores del tema activo.
     pub fn theme(&self) -> crate::theme::Theme {
-        self.theme_mode.theme().with_opacity(self.window_opacity)
+        self.base_theme().with_opacity(self.window_opacity)
+    }
+
+    /// Paleta del tema activo sin la opacidad de ventana. Los temas propios
+    /// salen de `ThemeMode`; los de extensiones, del catálogo instalado (si
+    /// el paquete ya no está, se usa el tema por defecto).
+    pub fn base_theme(&self) -> crate::theme::Theme {
+        match self.theme_mode {
+            crate::theme::ThemeMode::Extension(_) => self
+                .extension_catalog
+                .theme_by_mode(self.theme_mode)
+                .and_then(|t| t.palette().ok())
+                .unwrap_or_else(|| crate::theme::ThemeMode::default().theme()),
+            mode => mode.theme(),
+        }
+    }
+
+    /// Activa el tema de extensión con esa clave (`"<publisher>.<name>/<label>"`)
+    /// y lo informa en la barra de estado. Devuelve `false` si no está
+    /// instalado o si su archivo no se puede leer (queda el tema actual).
+    pub fn apply_extension_theme(&mut self, key: &str) -> bool {
+        let Some(theme) = self.extension_catalog.theme_by_key(key) else {
+            self.doc.status = format!("Extension theme not found: {key}");
+            return false;
+        };
+        match theme.palette() {
+            Ok(_) => {
+                self.theme_mode = theme.mode;
+                self.doc.status = format!("Theme: {}", theme.label);
+                true
+            }
+            Err(err) => {
+                self.doc.status = format!("Couldn't read theme {}: {err}", theme.label);
+                false
+            }
+        }
+    }
+
+    /// Al arrancar: vuelve a activar el tema de extensión guardado, sin
+    /// mensaje si está instalado. Si el paquete ya no está, queda el tema
+    /// propio guardado y la barra de estado lo avisa.
+    pub fn restore_extension_theme(&mut self, key: &str) {
+        if key.is_empty() {
+            return;
+        }
+        match self.extension_catalog.theme_by_key(key) {
+            Some(theme) => match theme.palette() {
+                Ok(_) => self.theme_mode = theme.mode,
+                Err(err) => {
+                    self.doc.status = format!("Couldn't read theme {}: {err}", theme.label)
+                }
+            },
+            None => self.doc.status = format!("Extension theme not found: {key}"),
+        }
+    }
+
+    /// Clave a guardar en `editor_extension_theme`: la del tema de
+    /// extensión activo, o vacía si el activo es un tema propio.
+    pub fn extension_theme_storage_key(&self) -> String {
+        self.extension_catalog
+            .theme_by_mode(self.theme_mode)
+            .map(|t| t.key.clone())
+            .unwrap_or_default()
+    }
+
+    /// Relee la carpeta de extensiones. Si el tema activo venía de un
+    /// paquete que ya no está, vuelve al tema por defecto y lo avisa.
+    pub fn reload_extension_catalog(&mut self) {
+        let active_label = self
+            .extension_catalog
+            .theme_by_mode(self.theme_mode)
+            .map(|t| t.label.clone());
+        self.extension_catalog =
+            crate::extension_themes::ExtensionCatalog::load(self.extensions.dir());
+        // Una versión nueva del mismo tema puede traer otros colores con la
+        // misma identidad: se vuelven a aplicar los visuals y se vacía la
+        // caché de líneas (su clave es el `ThemeMode`).
+        self.applied_theme = None;
+        if matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_)) {
+            self.editor_state.layout_cache.clear();
+        }
+        if matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_))
+            && self.extension_catalog.theme_by_mode(self.theme_mode).is_none()
+        {
+            self.theme_mode = crate::theme::ThemeMode::default();
+            if let Some(label) = active_label {
+                self.doc.status = format!("Theme {label} was removed with its package");
+            }
+        }
+    }
+
+    /// Terminó la descarga de `file_name`: relee el catálogo y, si el paquete
+    /// trae temas de color, dice cuántos y dónde aplicarlos.
+    pub fn on_vsix_downloaded(&mut self, file_name: &str) {
+        self.reload_extension_catalog();
+        let count = self.extension_catalog.themes_in(file_name).count();
+        if count == 0 {
+            return;
+        }
+        let name = self
+            .extension_catalog
+            .package(file_name)
+            .and_then(|p| p.manifest.as_ref().ok())
+            .map(|m| m.display_name.clone())
+            .unwrap_or_else(|| file_name.to_string());
+        self.doc.status = format!(
+            "Downloaded {name}: {}. Apply from Installed or File → Appearance → Theme.",
+            crate::extension_themes::color_theme_count(count)
+        );
+    }
+
+    /// Borra un `.vsix` descargado y relee el catálogo (sus temas dejan de
+    /// estar disponibles).
+    pub fn delete_vsix_package(&mut self, file_name: &str) -> bool {
+        let deleted = self.extensions.uninstall_vsix(&mut self.doc, file_name);
+        if deleted {
+            self.reload_extension_catalog();
+        }
+        deleted
     }
 
     /// Carapace S4: fija la opacidad de ventana (normalizada al rango y
@@ -2028,11 +2150,14 @@ impl EditorApp {
     }
 
     /// v0.2.40: comandos del catálogo filtrados por coincidencia sin
-    /// distinguir mayúsculas sobre `category` y `title`.
-    pub fn filtered_palette_commands(&self) -> Vec<&'static PaletteCommand> {
+    /// distinguir mayúsculas sobre `category` y `title`. Después de los
+    /// fijos van los temas de las extensiones instaladas.
+    pub fn filtered_palette_commands(&self) -> Vec<PaletteCommand> {
         let needle = self.command_palette.query.trim().to_lowercase();
         PALETTE_COMMANDS
             .iter()
+            .cloned()
+            .chain(self.extension_catalog.palette_commands())
             .filter(|command| {
                 needle.is_empty()
                     || command.category.to_lowercase().contains(&needle)
@@ -2179,6 +2304,10 @@ impl EditorApp {
             "view:zoom_in" => self.zoom(true),
             "view:zoom_out" => self.zoom(false),
             "view:reset_zoom" => self.reset_zoom(),
+            id if id.starts_with(crate::extension_themes::PALETTE_PREFIX) => {
+                let key = id[crate::extension_themes::PALETTE_PREFIX.len()..].to_string();
+                self.apply_extension_theme(&key);
+            }
             _ => {}
         }
     }

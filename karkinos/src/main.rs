@@ -7,6 +7,7 @@ mod dap_service;
 mod document_service;
 mod editor_widget;
 mod explorer_ops;
+mod extension_themes;
 mod extensions_service;
 mod fonts;
 mod git_diff_worker;
@@ -174,6 +175,9 @@ fn main() -> eframe::Result<()> {
         if let Some(path) = target_path {
             app.init_from_cli_path(&path);
         }
+        // Paquetes `.vsix` instalados y sus temas: se leen antes de
+        // restaurar el tema guardado, que puede venir de una extensión.
+        app.reload_extension_catalog();
         if let Some(storage) = &cc.storage {
             if let Some(size) = storage.get_string("editor_font_size") {
                 if let Some(parsed) = crate::app::font_size_from_string(&size) {
@@ -183,6 +187,9 @@ fn main() -> eframe::Result<()> {
             }
             if let Some(theme_str) = storage.get_string("editor_theme") {
                 app.theme_mode = crate::theme::ThemeMode::from_storage_str(&theme_str);
+            }
+            if let Some(key) = storage.get_string("editor_extension_theme") {
+                app.restore_extension_theme(&key);
             }
             if let Some(opacity) = storage.get_string("window_opacity") {
                 if let Some(parsed) = crate::app::opacity_from_string(&opacity) {

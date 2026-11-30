@@ -37,7 +37,7 @@ impl EditorApp {
         let pos = button_rect
             .map(|r| r.left_bottom())
             .unwrap_or_else(|| ctx.screen_rect().left_top() + egui::vec2(10.0, 34.0));
-        let theme = self.theme_mode.theme();
+        let theme = self.base_theme();
 
         let dir_label = format!("📂 {}", self.doc.browse_dir.display());
         let mut navigate_to: Option<PathBuf> = None;
@@ -544,6 +544,27 @@ impl EditorApp {
                 self.theme_mode = mode;
             }
         }
+        // Temas de las extensiones instaladas (spec S7).
+        if !self.extension_catalog.themes.is_empty() {
+            ui.label(
+                egui::RichText::new("From extensions")
+                    .color(theme.text_muted)
+                    .size(crate::theme::type_scale::SECONDARY),
+            );
+            let mut chosen = None;
+            for ext_theme in &self.extension_catalog.themes {
+                if ui
+                    .radio(self.theme_mode == ext_theme.mode, ext_theme.label.as_str())
+                    .on_hover_text(ext_theme.package.as_str())
+                    .clicked()
+                {
+                    chosen = Some(ext_theme.key.clone());
+                }
+            }
+            if let Some(key) = chosen {
+                self.apply_extension_theme(&key);
+            }
+        }
         ui.separator();
         ui.label(
             egui::RichText::new("Window opacity")
@@ -604,7 +625,7 @@ impl EditorApp {
             return;
         }
 
-        let theme = self.theme_mode.theme();
+        let theme = self.base_theme();
         let mut applied_action = None;
         let mut close_modal = false;
 
@@ -686,7 +707,7 @@ impl EditorApp {
             return;
         }
 
-        let theme = self.theme_mode.theme();
+        let theme = self.base_theme();
         let mut apply = false;
         let mut cancel = false;
 
@@ -2039,7 +2060,7 @@ impl EditorApp {
         if !self.find_open {
             return;
         }
-        let theme = self.theme_mode.theme();
+        let theme = self.base_theme();
 
         egui::Window::new("find_replace_floating")
             .title_bar(false)
@@ -2798,7 +2819,7 @@ impl EditorApp {
             return;
         }
 
-        let theme = self.theme_mode.theme();
+        let theme = self.base_theme();
         let mut is_open = true;
         let mut query_changed = false;
         let mut open_selected = false;
@@ -3214,6 +3235,7 @@ impl eframe::App for EditorApp {
         // S10 y S5: persistir zoom y tema visual
         storage.set_string("editor_font_size", crate::app::font_size_to_string(self.font_size));
         storage.set_string("editor_theme", self.theme_mode.to_storage_str().to_string());
+        storage.set_string("editor_extension_theme", self.extension_theme_storage_key());
         storage.set_string("window_opacity", crate::app::opacity_to_string(self.window_opacity));
         storage.set_string("reduce_motion", self.reduce_motion.to_string());
     }
@@ -3315,7 +3337,9 @@ impl eframe::App for EditorApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
         // S3 (Rust IDE): Procesar respuestas pendientes de Open VSX
-        self.extensions.poll_open_vsx(&mut self.doc);
+        if let Some(file_name) = self.extensions.poll_open_vsx(&mut self.doc) {
+            self.on_vsix_downloaded(&file_name);
+        }
         // S4 (Rust IDE): Procesar respuestas y eventos del DAP (debugger)
         self.poll_dap_results();
 

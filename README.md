@@ -23,6 +23,7 @@ karkinos/                  # GUI crate (eframe/egui)
     ├── lsp_service.rs     # LSP bridge: hover, code actions, rename, diagnostics
     ├── cargo_service.rs   # Cargo pipeline panel
     ├── dap_service.rs     # Debug Adapter Protocol panel
+    ├── extension_themes.rs# Installed .vsix catalog and VS Code theme mapping
     ├── terminal_service.rs# Multi-tab PTY dock
     ├── ast_worker.rs      # Background tree-sitter parser
     ├── git_status_worker.rs
@@ -46,6 +47,9 @@ crates/karkinos-core/      # UI-agnostic engine
     ├── terminal.rs        # PTY terminal emulator
     ├── plugin.rs          # Plugin trait and manager
     ├── open_vsx.rs        # Open VSX registry client
+    ├── vsix.rs            # Bounded in-memory .vsix (ZIP) reader
+    ├── extension_manifest.rs # Extension package.json and compatibility
+    ├── vscode_theme.rs    # VS Code color theme parser (JSONC, include, scopes)
     └── platform.rs        # Platform helpers
 ```
 
@@ -113,6 +117,15 @@ Karkinos uses the **Carapace** design: the rail, sidebar, editor and bottom pane
   - The code area never drops below 88% so it stays readable. Transparency depends on your compositor and may have no effect on WSLg.
 - **Reduce motion**: *File → Appearance → Reduce motion*, or `Preferences: Toggle reduce motion` in the Command Palette, turns off UI animations.
 - **Fonts**: Geist for the interface and Geist Mono for code, both under the SIL Open Font License (`karkinos/assets/fonts/OFL.txt`).
+
+## 🧩 Extensions
+
+The Extensions sidebar downloads packages (`.vsix`) from [Open VSX](https://open-vsx.org) into `~/.karkinos/extensions`. Karkinos reads each package without unpacking it and shows on its card what it contributes.
+
+- **Color themes work.** A package's themes appear in File → Appearance → Theme under "From extensions", in the command palette as `Preferences: Theme: <name>`, and as `Apply` buttons on the package card in Installed. Karkinos remembers your choice between sessions. Turn on **Themes only** in the Marketplace to search theme packages.
+- **Everything else is marked as not supported.** Extensions that run JavaScript (language servers, formatters, debuggers) need VS Code's extension host, which Karkinos doesn't have. Grammars, snippets and icon themes aren't supported yet. The card in Installed says which case applies.
+
+Deleting a package removes its themes. If one of them was active, Karkinos switches back to the default theme.
 
 ## ⌨️ Main Keyboard Shortcuts
 

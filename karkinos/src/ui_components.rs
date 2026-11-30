@@ -50,6 +50,8 @@ pub enum CardState {
     Active,
     /// Entrada de Showcase: sin acción disponible todavía.
     ComingSoon,
+    /// Paquete descargado que Karkinos no puede usar: se puede borrar.
+    Unsupported,
 }
 
 /// Contenido de una tarjeta de extensión.
@@ -383,6 +385,7 @@ fn extension_card_contents(
         CardState::Available => 80.0,
         CardState::Downloading => 100.0,
         CardState::Downloaded | CardState::Active => 118.0,
+        CardState::Unsupported => 138.0,
         CardState::ComingSoon => 82.0,
     };
     let title_w = (content.available_width() - 36.0 - 12.0 - controls_w).max(40.0);
@@ -431,13 +434,12 @@ fn extension_card_contents(
                             .color(theme.text_muted),
                     );
                 }
-                CardState::Downloaded | CardState::Active => {
-                    let label = if card.state == CardState::Active {
-                        "Active"
-                    } else {
-                        "Downloaded"
-                    };
-                    chip(ui, label, theme.accent);
+                CardState::Downloaded | CardState::Active | CardState::Unsupported => {
+                    match card.state {
+                        CardState::Active => chip(ui, "Active", theme.accent),
+                        CardState::Unsupported => chip(ui, "Not supported", theme.text_muted),
+                        _ => chip(ui, "Downloaded", theme.accent),
+                    }
 
                     // Reservamos el lugar del botón para que la fila no salte
                     // cuando aparece en hover; se pinta e interactúa solo cuando
@@ -511,41 +513,6 @@ fn extension_card_contents(
     }
 
     action
-}
-
-/// Tarjeta compacta para paquetes `.vsix` ya descargados. Devuelve `true` si
-/// el usuario pidió borrar el paquete.
-pub fn compact_card(ui: &mut egui::Ui, theme: &Theme, title: &str, subtitle: &str) -> bool {
-    card_frame(ui, theme, |content, _, _| compact_card_contents(content, theme, title, subtitle))
-}
-
-fn compact_card_contents(content: &mut egui::Ui, theme: &Theme, title: &str, subtitle: &str) -> bool {
-    let mut delete = false;
-    content.spacing_mut().item_spacing.y = 2.0;
-    content.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(title)
-                        .size(crate::theme::type_scale::BODY)
-                        .strong()
-                        .color(theme.text),
-                )
-                .truncate(true),
-            );
-            ui.label(
-                egui::RichText::new(subtitle)
-                    .size(crate::theme::type_scale::STATUS)
-                    .color(theme.text_muted),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if pill_button(ui, theme, "Delete", PillKind::Danger).clicked() {
-                delete = true;
-            }
-        });
-    });
-    delete
 }
 
 /// Estado vacío centrado con ícono, título y subtítulo.
@@ -673,22 +640,6 @@ mod tests {
             let (rect, texts) = render_card(width, |ui, theme| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 extension_card(ui, theme, &card);
-            });
-            assert_texts_inside(rect, &texts);
-        }
-    }
-
-    #[test]
-    fn compact_card_contiene_todo_su_texto() {
-        for width in [180.0, 260.0] {
-            let (rect, texts) = render_card(width, |ui, theme| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                compact_card(
-                    ui,
-                    theme,
-                    "rust-lang.rust-analyzer-0.3.2000.vsix",
-                    "12.4 MB · downloaded package waiting to be installed",
-                );
             });
             assert_texts_inside(rect, &texts);
         }

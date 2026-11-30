@@ -5,12 +5,21 @@
 use eframe::egui;
 
 use crate::app::EditorApp;
-use crate::extensions_service::ExtensionsService;
 use crate::title_bar::icon_close_button;
 use crate::ui_components::{
-    compact_card, empty_state, extension_card, loading_skeleton, pill_button, search_field,
-    section_label, segmented_control, CardAction, CardState, ExtensionCard, PillKind,
+    empty_state, extension_card, loading_skeleton, pill_button, search_field, section_label,
+    segmented_control, CardAction, CardState, ExtensionCard, PillKind,
 };
+
+/// Versión a partir del nombre `<name>-<version>.vsix`, para los paquetes
+/// cuyo manifiesto no se pudo leer.
+fn version_from_file_name(file_name: &str) -> String {
+    file_name
+        .trim_end_matches(".vsix")
+        .rsplit_once('-')
+        .map(|(_, version)| version.to_string())
+        .unwrap_or_else(|| "?".to_string())
+}
 
 impl EditorApp {
     /// Pestaña de Extensiones en la barra lateral unificada (v0.2.56):
@@ -29,6 +38,7 @@ impl EditorApp {
         let mut vsix_to_uninstall: Option<String> = None;
         let mut plugin_to_uninstall: Option<String> = None;
         let mut cmd_to_execute: Option<String> = None;
+        let mut theme_to_apply: Option<String> = None;
 
         // T3 (S3): encabezado con el mismo lenguaje visual que Explorer,
         // Search y Source Control: título en versalitas y cierre a la derecha.
@@ -51,7 +61,7 @@ impl EditorApp {
         let counter = match self.extensions_tab {
             0 => format!(
                 "{} installed",
-                self.plugin_manager.len() + ExtensionsService::list_installed_vsix().len()
+                self.plugin_manager.len() + self.extension_catalog.packages.len()
             ),
             2 => format!("{} results", self.extensions.open_vsx_results.len()),
             _ => "4 curated".to_string(),
@@ -81,6 +91,10 @@ impl EditorApp {
                 2 => 1,
                 _ => 0,
             };
+            // Al abrir Installed se relee la carpeta (por si cambió afuera).
+            if self.extensions_tab == 0 {
+                self.reload_extension_catalog();
+            }
             if self.extensions_tab == 2
                 && self.extensions.open_vsx_results.is_empty()
                 && !self.extensions.open_vsx_searching
@@ -96,9 +110,9 @@ impl EditorApp {
                 match self.extensions_tab {
                     0 => {
                         let plugins = self.plugin_manager.installed_plugins();
-                        let vsix_list = ExtensionsService::list_installed_vsix();
+                        let packages = &self.extension_catalog.packages;
 
-                        if plugins.is_empty() && vsix_list.is_empty() {
+                        if plugins.is_empty() && packages.is_empty() {
                             empty_state(
                                 ui,
                                 theme,
@@ -157,19 +171,68 @@ impl EditorApp {
                                 ui.spacing_mut().item_spacing.y = gap;
                             }
 
-                            if !vsix_list.is_empty() {
+                            if !packages.is_empty() {
                                 section_label(ui, theme, "DOWNLOADED PACKAGES");
                                 // Tarjetas apiladas sin separación: las divide su línea de 1 px.
                                 let gap = ui.spacing().item_spacing.y;
                                 ui.spacing_mut().item_spacing.y = 0.0;
-                                for (filename, size) in &vsix_list {
-                                    if compact_card(
-                                        ui,
-                                        theme,
-                                        filename,
-                                        &crate::util::format_size(*size as usize),
-                                    ) {
-                                        vsix_to_uninstall = Some(filename.clone());
+                                for package in packages {
+                                    // Spec S8: cada paquete dice qué aporta y si se
+                                    // puede usar; los temas se aplican desde acá.
+                                    let usable: Vec<_> = self
+                                        .extension_catalog
+                                        .themes_in(&package.file_name)
+                                        .collect();
+                                    let (title, publisher, version) = match &package.manifest {
+                                        Ok(m) => (
+                                            m.display_name.clone(),
+                                            m.publisher.clone(),
+                                            m.version.clone(),
+                                        ),
+                                        Err(_) => (
+                                            package.file_name.clone(),
+                                            "Unknown publisher".to_string(),
+                                            version_from_file_name(&package.file_name),
+                                        ),
+                                    };
+                                    let card = ExtensionCard {
+                                        title,
+                                        publisher,
+                                        version,
+                                        description: crate::extension_themes::package_summary(
+                                            package,
+                                            usable.len(),
+                                        ),
+                                        downloads: None,
+                                        state: if usable.is_empty() {
+                                            CardState::Unsupported
+                                        } else {
+                                            CardState::Downloaded
+                                        },
+                                    };
+                                    if extension_card(ui, theme, &card) == CardAction::Delete {
+                                        vsix_to_uninstall = Some(package.file_name.clone());
+                                    }
+                                    if !usable.is_empty() {
+                                        ui.horizontal_wrapped(|ui| {
+                                            for ext_theme in &usable {
+                                                let kind = if self.theme_mode == ext_theme.mode {
+                                                    PillKind::Primary
+                                                } else {
+                                                    PillKind::Secondary
+                                                };
+                                                if pill_button(
+                                                    ui,
+                                                    theme,
+                                                    &format!("Apply {}", ext_theme.label),
+                                                    kind,
+                                                )
+                                                .clicked()
+                                                {
+                                                    theme_to_apply = Some(ext_theme.key.clone());
+                                                }
+                                            }
+                                        });
                                     }
                                 }
                                 ui.spacing_mut().item_spacing.y = gap;
@@ -242,6 +305,13 @@ impl EditorApp {
                             if pill_button(ui, theme, "Search", PillKind::Primary).clicked() {
                                 do_search = true;
                             }
+                            // Spec S9: solo temas (category=Themes, búsqueda vacía permitida).
+                            if ui
+                                .checkbox(&mut self.extensions.themes_only, "Themes only")
+                                .changed()
+                            {
+                                do_search = true;
+                            }
                             if !self.extensions.open_vsx_searching {
                                 if let Some(ref status) = self.extensions.open_vsx_status {
                                     ui.label(
@@ -276,7 +346,10 @@ impl EditorApp {
                                 let ext_id = ext.id();
                                 let state = if downloading.as_deref() == Some(ext_id.as_str()) {
                                     CardState::Downloading
-                                } else if self.extensions.is_vsix_installed(ext) {
+                                } else if ext
+                                    .vsix_file_name()
+                                    .is_some_and(|name| self.extension_catalog.contains_file(&name))
+                                {
                                     CardState::Downloaded
                                 } else if ext.download_url.is_empty() {
                                     // Sin URL de descarga: tratamos la entrada como
@@ -335,7 +408,10 @@ impl EditorApp {
             self.extensions.download_open_vsx_extension(&target);
         }
         if let Some(filename) = vsix_to_uninstall {
-            self.extensions.uninstall_vsix(&mut self.doc, &filename);
+            self.delete_vsix_package(&filename);
+        }
+        if let Some(key) = theme_to_apply {
+            self.apply_extension_theme(&key);
         }
         if let Some(name) = plugin_to_uninstall {
             self.uninstall_plugin(&name);
@@ -477,5 +553,63 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Spec S8: Installed dice qué aporta cada paquete descargado y ofrece
+    /// aplicar sus temas; los que no se pueden usar lo dicen.
+    #[test]
+    fn installed_muestra_que_aporta_cada_paquete() {
+        use crate::extension_themes::tests::{stored_zip, theme_package, TempDir};
+
+        let dir = TempDir::new("ext-ui");
+        std::fs::write(dir.0.join("tides-1.0.0.vsix"), theme_package("1.0.0", "#101820")).unwrap();
+        let code = stored_zip(&[(
+            "extension/package.json",
+            br#"{ "publisher": "acme", "name": "linter", "version": "2.0.0", "main": "./x.js" }"#,
+        )]);
+        std::fs::write(dir.0.join("linter-2.0.0.vsix"), code).unwrap();
+        std::fs::write(dir.0.join("broken-0.1.0.vsix"), b"nope").unwrap();
+
+        let theme = ThemeMode::Dark.theme();
+        let ctx = egui::Context::default();
+        let mut app = EditorApp::default();
+        app.plugin_manager = karkinos_core::plugin::PluginManager::new();
+        app.extensions = crate::extensions_service::ExtensionsService::with_dir(dir.0.clone());
+        app.reload_extension_catalog();
+        app.extensions_tab = 0;
+
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(360.0, 1400.0),
+            )),
+            ..Default::default()
+        };
+        let mut closed = false;
+        let output = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                app.render_extensions_tab(ui, &theme, &mut closed);
+            });
+        });
+
+        let mut shapes = Vec::new();
+        collect_text(&output.shapes, &mut shapes);
+        let texts: Vec<&str> = shapes.iter().map(|t| t.galley.text()).collect();
+        for expected in [
+            "3 installed",
+            "Tides",
+            "2 color themes",
+            "Apply Tides Night",
+            "Apply Tides Day",
+            "Not supported: needs the VS Code extension host (JavaScript).",
+            "Not supported",
+            "broken-0.1.0.vsix",
+        ] {
+            assert!(texts.contains(&expected), "falta {expected:?}; se pintó: {texts:?}");
+        }
+        assert!(
+            texts.iter().any(|t| t.starts_with("Couldn't read this package:")),
+            "el paquete roto dice por qué; se pintó: {texts:?}"
+        );
     }
 }

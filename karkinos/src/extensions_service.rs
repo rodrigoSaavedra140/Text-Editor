@@ -6,7 +6,7 @@
 //! que toca pestañas y presentación, igual que `lsp_service.rs` y
 //! `terminal_service.rs`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
 use karkinos_core::open_vsx::{OpenVsxExtension, OpenVsxSearchResult};
@@ -24,8 +24,14 @@ pub struct ExtensionsService {
     /// Identificador (`namespace.name`) de la extensión que se está descargando.
     /// La UI lo usa para mostrar el estado "Downloading" en su tarjeta.
     pub downloading: Option<String>,
+    /// Filtro "Themes only" del Marketplace: busca con `category=Themes`.
+    pub themes_only: bool,
+    /// Carpeta de los `.vsix` (por defecto `~/.karkinos/extensions`; los
+    /// tests usan una temporal con `with_dir`).
+    dir: PathBuf,
     open_vsx_rx: Option<Receiver<Result<OpenVsxSearchResult, String>>>,
-    open_vsx_download_rx: Option<Receiver<Result<String, String>>>,
+    /// Resultado de la descarga: `(archivo .vsix, mensaje)` o el error.
+    open_vsx_download_rx: Option<Receiver<Result<(String, String), String>>>,
 }
 
 impl Default for ExtensionsService {
@@ -38,26 +44,64 @@ impl Default for ExtensionsService {
             open_vsx_error: None,
             open_vsx_status: None,
             downloading: None,
+            themes_only: false,
+            dir: Self::extensions_dir(),
             open_vsx_rx: None,
             open_vsx_download_rx: None,
         }
     }
 }
 
+/// Lista los `.vsix` de `dir` como `(nombre de archivo, tamaño en bytes)`,
+/// ordenados por nombre. Es la única lectura de la carpeta: la usan el
+/// servicio y el catálogo de temas (`extension_themes`).
+pub fn list_vsix_files(dir: &Path) -> Vec<(String, u64)> {
+    let mut list = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) == Some("vsix") {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                list.push((name, size));
+            }
+        }
+    }
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    list
+}
+
 impl ExtensionsService {
-    /// S3 (Rust IDE): dispara una búsqueda asincrónica en Open VSX.
+    /// Servicio que guarda y lee los `.vsix` en `dir` (los tests usan una
+    /// carpeta temporal).
+    #[cfg(test)]
+    pub fn with_dir(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            ..Self::default()
+        }
+    }
+
+    /// Carpeta de los `.vsix` de este servicio.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// S3 (Rust IDE): dispara una búsqueda asincrónica en Open VSX. Con
+    /// "Themes only" busca solo temas y admite la búsqueda vacía.
     pub fn search_open_vsx(&mut self, query: &str) {
         let q = query.trim().to_string();
         self.open_vsx_query_input = q.clone();
         self.open_vsx_searching = true;
         self.open_vsx_error = None;
         self.open_vsx_status = Some("Searching Open VSX...".to_string());
+        let category = self.themes_only.then_some("Themes");
 
         let (tx, rx) = std::sync::mpsc::channel();
         self.open_vsx_rx = Some(rx);
 
         std::thread::spawn(move || {
-            let res = karkinos_core::open_vsx::OpenVsxClient::search(&q, 25);
+            let res = karkinos_core::open_vsx::OpenVsxClient::search_in_category(&q, category, 25);
             let _ = tx.send(res);
         });
     }
@@ -71,9 +115,9 @@ impl ExtensionsService {
             .join("extensions")
     }
 
-    /// Resuelve la ruta de un `.vsix` dentro de `extensions_dir`, rechazando
-    /// nombres con separadores, `..`, vacíos o sin extensión `.vsix`.
-    fn vsix_path(file_name: &str) -> Option<PathBuf> {
+    /// Resuelve la ruta de un `.vsix` dentro de la carpeta del servicio,
+    /// rechazando nombres con separadores, `..`, vacíos o sin extensión `.vsix`.
+    fn vsix_path(&self, file_name: &str) -> Option<PathBuf> {
         if file_name.is_empty()
             || file_name == "."
             || file_name == ".."
@@ -87,38 +131,18 @@ impl ExtensionsService {
         {
             return None;
         }
-        Some(Self::extensions_dir().join(file_name))
+        Some(self.dir.join(file_name))
     }
 
     /// Lists downloaded .vsix packages on disk. Returns list of (filename, file_size_bytes).
-    pub fn list_installed_vsix() -> Vec<(String, u64)> {
-        let dir = Self::extensions_dir();
-        let mut list = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|ext| ext.to_str()) == Some("vsix") {
-                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-                    let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    list.push((name, size));
-                }
-            }
-        }
-        list.sort_by(|a, b| a.0.cmp(&b.0));
-        list
-    }
-
-    /// Checks if a .vsix package for an extension exists on disk.
-    pub fn is_vsix_installed(&self, ext: &OpenVsxExtension) -> bool {
-        ext.vsix_file_name()
-            .and_then(|file_name| Self::vsix_path(&file_name))
-            .map(|path| path.exists())
-            .unwrap_or(false)
+    #[cfg(test)]
+    pub fn list_installed_vsix(&self) -> Vec<(String, u64)> {
+        list_vsix_files(&self.dir)
     }
 
     /// Deletes a downloaded .vsix package by filename.
     pub fn uninstall_vsix(&mut self, doc: &mut DocumentService, filename: &str) -> bool {
-        let Some(path) = Self::vsix_path(filename) else {
+        let Some(path) = self.vsix_path(filename) else {
             doc.status = "Invalid package name".to_string();
             return false;
         };
@@ -140,7 +164,7 @@ impl ExtensionsService {
         let url = ext.download_url.clone();
         let (file_name, dest) = match ext
             .vsix_file_name()
-            .and_then(|name| Self::vsix_path(&name).map(|path| (name, path)))
+            .and_then(|name| self.vsix_path(&name).map(|path| (name, path)))
         {
             Some(target) => target,
             None => {
@@ -159,7 +183,10 @@ impl ExtensionsService {
         std::thread::spawn(move || {
             let res = karkinos_core::open_vsx::OpenVsxClient::download_vsix(&url, &dest);
             let msg = match res {
-                Ok(_) => Ok(format!("Successfully downloaded {} to {}", id_name, dest.display())),
+                Ok(_) => Ok((
+                    file_name,
+                    format!("Successfully downloaded {} to {}", id_name, dest.display()),
+                )),
                 Err(e) => Err(format!("Download failed: {}", e)),
             };
             let _ = tx.send(msg);
@@ -167,7 +194,10 @@ impl ExtensionsService {
     }
 
     /// S3 (Rust IDE): consume las tareas de fondo de Open VSX pendientes.
-    pub fn poll_open_vsx(&mut self, doc: &mut DocumentService) {
+    /// Devuelve el nombre del `.vsix` cuando una descarga terminó bien, para
+    /// que la app relea el catálogo de extensiones.
+    pub fn poll_open_vsx(&mut self, doc: &mut DocumentService) -> Option<String> {
+        let mut downloaded = None;
         if let Some(ref rx) = self.open_vsx_rx {
             if let Ok(result) = rx.try_recv() {
                 self.open_vsx_searching = false;
@@ -192,9 +222,10 @@ impl ExtensionsService {
                 // mostrar "Downloading" y vuelve a su estado normal.
                 self.downloading = None;
                 match result {
-                    Ok(msg) => {
+                    Ok((file_name, msg)) => {
                         self.open_vsx_status = Some(msg.clone());
                         doc.status = msg;
+                        downloaded = Some(file_name);
                     }
                     Err(err) => {
                         self.open_vsx_error = Some(err.clone());
@@ -204,6 +235,7 @@ impl ExtensionsService {
                 self.open_vsx_download_rx = None;
             }
         }
+        downloaded
     }
 }
 
@@ -211,6 +243,7 @@ impl ExtensionsService {
 mod tests {
     use super::*;
     use crate::app::EditorApp;
+    use crate::extension_themes::tests::TempDir;
     #[test]
     fn test_editor_app_open_vsx_polling() {
         use karkinos_core::open_vsx::{OpenVsxExtension, OpenVsxSearchResult};
@@ -252,13 +285,13 @@ mod tests {
         assert_eq!(app.plugin_manager.len(), 2);
         assert!(app.doc.status.contains("Uninstalled plugin: Case Transformer"));
 
-        // Test uninstall vsix file
-        let ext_dir = ExtensionsService::extensions_dir();
-        let _ = std::fs::create_dir_all(&ext_dir);
-        let test_vsix = ext_dir.join("test-ext-1.0.0.vsix");
+        // Test uninstall vsix file (en una carpeta temporal, nunca en el HOME real)
+        let tmp = TempDir::new("ext-uninstall");
+        app.extensions = ExtensionsService::with_dir(tmp.0.clone());
+        let test_vsix = tmp.0.join("test-ext-1.0.0.vsix");
         std::fs::write(&test_vsix, "fake vsix content").unwrap();
 
-        let list = ExtensionsService::list_installed_vsix();
+        let list = app.extensions.list_installed_vsix();
         assert!(list.iter().any(|(name, _)| name == "test-ext-1.0.0.vsix"));
 
         let uninstalled = app.extensions.uninstall_vsix(&mut app.doc, "test-ext-1.0.0.vsix");
@@ -274,35 +307,35 @@ mod tests {
         app.extensions.open_vsx_download_rx = Some(rx);
         app.extensions.downloading = Some("rust-lang.rust-analyzer".to_string());
 
-        tx.send(Ok("Successfully downloaded rust-lang.rust-analyzer".to_string()))
-            .unwrap();
-        app.extensions.poll_open_vsx(&mut app.doc);
+        tx.send(Ok((
+            "rust-analyzer-0.4.3101.vsix".to_string(),
+            "Successfully downloaded rust-lang.rust-analyzer".to_string(),
+        )))
+        .unwrap();
+        let downloaded = app.extensions.poll_open_vsx(&mut app.doc);
 
         assert_eq!(app.extensions.downloading, None);
+        assert_eq!(downloaded.as_deref(), Some("rust-analyzer-0.4.3101.vsix"));
+        assert_eq!(app.doc.status, "Successfully downloaded rust-lang.rust-analyzer");
     }
 
     #[test]
     fn uninstall_vsix_rejects_path_traversal() {
         let mut app = EditorApp::default();
-        // Ruta a la que resolvería `extensions_dir().join("../../algo")` sin validar.
-        let outside = ExtensionsService::extensions_dir()
-            .join("..")
-            .join("..")
-            .join("algo");
-        let created = !outside.exists();
-        if created {
-            std::fs::write(&outside, b"testigo").unwrap();
-        }
+        // Carpeta temporal `<tmp>/a/b`: `../../algo` resolvería a `<tmp>/algo`
+        // sin validar. Antes este test escribía el testigo en el HOME real.
+        let tmp = TempDir::new("ext-traversal");
+        let ext_dir = tmp.0.join("a").join("b");
+        std::fs::create_dir_all(&ext_dir).unwrap();
+        app.extensions = ExtensionsService::with_dir(ext_dir);
+        let outside = tmp.0.join("algo");
+        std::fs::write(&outside, b"testigo").unwrap();
 
         let uninstalled = app.extensions.uninstall_vsix(&mut app.doc, "../../algo");
 
         assert!(!uninstalled);
         assert_eq!(app.doc.status, "Invalid package name");
         assert!(outside.exists(), "el archivo testigo no debe borrarse");
-
-        if created {
-            let _ = std::fs::remove_file(&outside);
-        }
     }
 
 

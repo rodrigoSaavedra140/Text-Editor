@@ -11,6 +11,12 @@ pub enum ThemeMode {
     Monokai,
     Dracula,
     OneDark,
+    /// Tema de color de una extensión instalada. El valor es el hash FNV-1a
+    /// de su clave (`"<publisher>.<name>/<label>"`, ver
+    /// `extension_themes::key_hash`): estable entre arranques y distinto
+    /// por tema, así la caché de líneas no reusa colores de otro tema. La
+    /// paleta real la resuelve la app (`EditorApp::base_theme`).
+    Extension(u64),
 }
 
 impl ThemeMode {
@@ -29,6 +35,7 @@ impl ThemeMode {
             ThemeMode::Monokai => "Monokai",
             ThemeMode::Dracula => "Dracula",
             ThemeMode::OneDark => "One Dark",
+            ThemeMode::Extension(_) => "Extension theme",
         }
     }
 
@@ -39,6 +46,9 @@ impl ThemeMode {
             ThemeMode::Monokai => "monokai",
             ThemeMode::Dracula => "dracula",
             ThemeMode::OneDark => "onedark",
+            // `editor_theme` siempre guarda un tema propio; el de la
+            // extensión va en su propia clave (`editor_extension_theme`).
+            ThemeMode::Extension(_) => ThemeMode::default().to_storage_str(),
         }
     }
 
@@ -215,6 +225,9 @@ impl ThemeMode {
                 success: egui::Color32::from_rgb(152, 195, 121),
                 ..SEMANTIC_BASE
             },
+            // Sin el catálogo de la app no hay paleta de extensión que
+            // resolver: se usa el tema por defecto.
+            ThemeMode::Extension(_) => ThemeMode::default().theme(),
         }
     }
 }
@@ -373,6 +386,12 @@ impl Theme {
         self
     }
 
+    /// Fondo claro (luminancia relativa ≥ 0.4): los temas claros de
+    /// extensiones se pintan con los visuals claros de egui.
+    pub fn is_light(&self) -> bool {
+        relative_luminance(self.bg) >= 0.4
+    }
+
     /// Carapace S5.9: velo de los modales, el sustrato al 59 % (alfa 150).
     pub fn backdrop(&self) -> egui::Color32 {
         let [r, g, b, _] = self.substrate.to_srgba_unmultiplied();
@@ -441,8 +460,8 @@ fn relative_luminance(color: egui::Color32) -> f32 {
 
 /// S2 (v0.2.81): relación de contraste WCAG 2.x entre dos colores
 /// (de 1.0 a 21.0). Es simétrica e ignora el alfa. La usan los tests
-/// de legibilidad y las mediciones de estilo; el runtime no la necesita.
-#[allow(dead_code)]
+/// de legibilidad, las mediciones de estilo y el mapeo de temas de
+/// extensiones (`extension_themes`).
 pub fn contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
     let la = relative_luminance(a);
     let lb = relative_luminance(b);
@@ -456,7 +475,11 @@ pub fn contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
 /// seguía su propia paleta (clara si el sistema estaba en modo claro) y
 /// el texto quedaba ilegible sobre los fondos oscuros de Karkinos.
 pub fn apply_visuals(ctx: &egui::Context, theme: &Theme) {
-    let mut visuals = egui::Visuals::dark();
+    let mut visuals = if theme.is_light() {
+        egui::Visuals::light()
+    } else {
+        egui::Visuals::dark()
+    };
 
     // Superficies base: paneles y ventanas.
     visuals.panel_fill = theme.surface_bg;
@@ -825,5 +848,35 @@ mod tests {
         assert_eq!(style.spacing.item_spacing, egui::vec2(6.0, 4.0));
         assert_eq!(style.spacing.button_padding, egui::vec2(8.0, 4.0));
         assert_eq!(style.visuals.window_rounding, egui::Rounding::same(radius::MODAL));
+    }
+
+    /// Temas de extensiones: cada tema instalado tiene su propio
+    /// `ThemeMode` (la caché de líneas lo usa como clave), no entra en
+    /// `ALL` y, sin el catálogo de la app, cae al tema por defecto.
+    #[test]
+    fn extension_mode_tiene_identidad_propia_y_cae_al_default() {
+        assert!(!ThemeMode::ALL.iter().any(|m| matches!(m, ThemeMode::Extension(_))));
+        assert_ne!(ThemeMode::Extension(1), ThemeMode::Extension(2));
+        let fallback = ThemeMode::Extension(7).theme();
+        assert_eq!(fallback.bg, ThemeMode::default().theme().bg);
+        assert_eq!(ThemeMode::Extension(7).to_storage_str(), ThemeMode::default().to_storage_str());
+        assert_eq!(ThemeMode::Extension(7).name(), "Extension theme");
+    }
+
+    /// Un tema de fondo claro (de una extensión) usa los visuals claros de
+    /// egui; los temas propios siguen siendo oscuros.
+    #[test]
+    fn apply_visuals_usa_visuals_claros_con_fondo_claro() {
+        let mut claro = ThemeMode::Dark.theme();
+        claro.bg = egui::Color32::from_rgb(0xFF, 0xFF, 0xFF);
+        claro.text = egui::Color32::from_rgb(0x1F, 0x1F, 0x1F);
+        assert!(claro.is_light());
+        assert!(!ThemeMode::Tidepool.theme().is_light());
+
+        let ctx = egui::Context::default();
+        apply_visuals(&ctx, &claro);
+        assert!(!ctx.style().visuals.dark_mode, "fondo claro: visuals claros");
+        apply_visuals(&ctx, &ThemeMode::Tidepool.theme());
+        assert!(ctx.style().visuals.dark_mode, "Tidepool: visuals oscuros");
     }
 }
