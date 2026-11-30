@@ -1,0 +1,9 @@
+[package]
+name = "karkinos-exthost-protocol"
+version = "0.3.0"
+edition = "2021"
+description = "Binary framed protocol between Karkinos and its extension host"
+license = "BSL-1.1"
+
+# Sin dependencias a propósito (ADR-001, decisión 3).
+[dependencies]

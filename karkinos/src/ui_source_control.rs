@@ -18,10 +18,9 @@ impl EditorApp {
 
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("SOURCE CONTROL")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Source control")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_close_button(ui, "Close", theme).clicked() {
@@ -46,14 +45,14 @@ impl EditorApp {
         ui.label(
             egui::RichText::new(format!("🌿 {branch}"))
                 .color(theme.text)
-                .size(11.5)
+                .size(crate::theme::type_scale::SECONDARY)
                 .strong(),
         );
         if self.git_ui.is_loading {
             ui.label(
                 egui::RichText::new("Loading…")
                     .color(theme.text_muted)
-                    .size(10.0),
+                    .size(crate::theme::type_scale::STATUS),
             );
         }
         ui.add_space(4.0);
@@ -76,17 +75,19 @@ impl EditorApp {
         if let Some(error) = &self.git_ui.last_error {
             ui.label(
                 egui::RichText::new(format!("⚠ {error}"))
-                    .color(egui::Color32::from_rgb(220, 120, 120))
-                    .size(10.5),
+                    .color(theme.danger)
+                    .size(crate::theme::type_scale::STATUS),
             );
         }
         ui.separator();
 
         if self.git_ui.entries.is_empty() {
-            ui.label(
-                egui::RichText::new("No changes")
-                    .color(theme.text_muted)
-                    .size(11.0),
+            crate::ui_components::empty_state(
+                ui,
+                theme,
+                "✔",
+                "Working tree clean",
+                "Changes you make show up here.",
             );
         } else {
             let mut open_path: Option<std::path::PathBuf> = None;
@@ -97,20 +98,20 @@ impl EditorApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     for entry in &self.git_ui.entries {
-                        let (badge, badge_color) = git_status_badge(&entry.kind);
+                        let (badge, badge_color) = git_status_badge(&entry.kind, theme);
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(badge)
                                     .color(badge_color)
                                     .monospace()
-                                    .size(10.0)
+                                    .size(crate::theme::type_scale::STATUS)
                                     .strong(),
                             );
                             let file = ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(&entry.rel_path)
                                         .color(theme.text)
-                                        .size(11.5),
+                                        .size(crate::theme::type_scale::SECONDARY),
                                 )
                                 .wrap(false)
                                 .sense(egui::Sense::click()),
@@ -177,15 +178,35 @@ impl EditorApp {
 /// v0.2.42: badge y color de la lista de Source Control.
 fn git_status_badge(
     kind: &karkinos_core::git_status::GitStatusKind,
+    theme: &crate::theme::Theme,
 ) -> (&'static str, egui::Color32) {
     use karkinos_core::git_status::GitStatusKind;
 
     match kind {
-        GitStatusKind::Modified => ("M", egui::Color32::from_rgb(220, 180, 80)),
-        GitStatusKind::Added => ("A", egui::Color32::from_rgb(120, 220, 160)),
-        GitStatusKind::Deleted => ("D", egui::Color32::from_rgb(220, 120, 120)),
-        GitStatusKind::Untracked => ("U", egui::Color32::from_rgb(200, 120, 220)),
-        GitStatusKind::Renamed => ("R", egui::Color32::from_rgb(80, 180, 220)),
-        GitStatusKind::Other(_) => ("?", egui::Color32::from_rgb(150, 150, 150)),
+        GitStatusKind::Modified => ("M", theme.info),
+        GitStatusKind::Added => ("A", theme.success),
+        GitStatusKind::Deleted => ("D", theme.danger),
+        GitStatusKind::Untracked => ("U", theme.syntax_number),
+        GitStatusKind::Renamed => ("R", theme.syntax_type),
+        GitStatusKind::Other(_) => ("?", theme.text_muted),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::git_status_badge;
+    use crate::theme::ThemeMode;
+    use karkinos_core::git_status::GitStatusKind;
+
+    /// Carapace S3.4: los estados de Git toman sus colores del tema, así que
+    /// cambian con él en vez de quedar fijos.
+    #[test]
+    fn git_status_badge_usa_los_tokens_del_tema() {
+        for mode in ThemeMode::ALL {
+            let theme = mode.theme();
+            assert_eq!(git_status_badge(&GitStatusKind::Added, &theme), ("A", theme.success));
+            assert_eq!(git_status_badge(&GitStatusKind::Modified, &theme), ("M", theme.info));
+            assert_eq!(git_status_badge(&GitStatusKind::Deleted, &theme), ("D", theme.danger));
+        }
     }
 }

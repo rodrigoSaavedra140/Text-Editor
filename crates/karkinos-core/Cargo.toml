@@ -1,6 +1,6 @@
 [package]
 name = "karkinos-core"
-version = "0.2.85"
+version = "0.3.0"
 edition = "2021"
 description = "Headless high-performance text editing engine for Karkinos"
 license = "BSL-1.1"
@@ -18,6 +18,9 @@ regex = "1"
 # S5 (verificación de integridad del release): SHA-256 del binario
 # descargado contra `SHA256SUMS`.
 sha2 = "0.10"
+miniz_oxide = "0.8"
+# S3 (host de extensiones): protocolo binario con el proceso `karkinos-exthost`.
+karkinos-exthost-protocol = { path = "../karkinos-exthost-protocol" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

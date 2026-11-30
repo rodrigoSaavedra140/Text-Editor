@@ -62,6 +62,21 @@ pub fn font_size_from_string(s: &str) -> Option<f32> {
     s.parse::<f32>().ok().map(|v| v.clamp(ZOOM_MIN, ZOOM_MAX))
 }
 
+/// Carapace S4: serializa la opacidad de ventana para el Storage.
+pub fn opacity_to_string(value: f32) -> String {
+    format!("{:.2}", crate::theme::clamp_opacity(value))
+}
+
+/// Carapace S4: lee la opacidad guardada; un valor ilegible se ignora y uno
+/// fuera de rango se normaliza a 0.55–1.00.
+pub fn opacity_from_string(s: &str) -> Option<f32> {
+    s.trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(crate::theme::clamp_opacity)
+}
+
 /// v0.2.51: segundos UNIX actuales (0 si el reloj está antes de 1970).
 pub fn unix_now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -165,6 +180,16 @@ pub struct EditorApp {
     // S2 (v0.2.81): último tema cuyos colores se copiaron a `egui::Visuals`.
     // `None` fuerza la aplicación en el primer frame.
     pub applied_theme: Option<crate::theme::ThemeMode>,
+    // Carapace S4: opacidad de la ventana (0.55–1.00), persistida como
+    // `window_opacity`. 1.0 deja la ventana opaca.
+    pub window_opacity: f32,
+    // Opacidad cuyos colores se copiaron a `egui::Visuals` por última vez.
+    pub applied_opacity: Option<f32>,
+    // Carapace S7: sin animaciones cuando está activo (`reduce_motion`).
+    pub reduce_motion: bool,
+    // Carapace S5.3: tarjeta de apariencia abierta desde el rail.
+    pub appearance_popup_open: bool,
+    pub applied_reduce_motion: Option<bool>,
     // S7 (Etapa 2): Estado del modal de búsqueda rápida de archivos (Ctrl+P).
     pub quick_open: crate::quick_open::QuickOpenState,
     // S4 (Roadmap v0.2.9): servicios de fondo del Quick Open (indexador
@@ -176,6 +201,10 @@ pub struct EditorApp {
     pub extensions_tab: usize,
     // S9 (Roadmap v0.2.72): estado y operaciones de Open VSX / `.vsix`.
     pub extensions: crate::extensions_service::ExtensionsService,
+    // Paquetes `.vsix` instalados y los temas de color que aportan. Se lee
+    // al arrancar, tras una descarga o un borrado y al abrir Installed,
+    // nunca por frame.
+    pub extension_catalog: crate::extension_themes::ExtensionCatalog,
     // S1 (auto-actualización): chequeo del último release publicado y
     // estado del botón de update de la barra de título.
     pub updates: crate::update_service::UpdateService,
@@ -543,7 +572,7 @@ pub struct SymbolPickerState {
 pub struct PaletteCommand {
     pub id: &'static str,
     pub title: &'static str,
-    pub category: &'static str, // "Editor", "View", "Cargo", "Debug", "Layout", "Theme", "File"
+    pub category: &'static str, // "Editor", "View", "Cargo", "Debug", "Layout", "Theme", "Preferences", "File"
     pub shortcut: Option<&'static str>,
 }
 
@@ -676,6 +705,36 @@ pub const PALETTE_COMMANDS: &[PaletteCommand] = &[
         id: "debug:stop",
         title: "Debug: Stop Debugging",
         category: "Debug",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "theme:tidepool",
+        title: "Preferences: Theme: Tidepool",
+        category: "Theme",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:increase",
+        title: "Preferences: Increase window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:decrease",
+        title: "Preferences: Decrease window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "opacity:reset",
+        title: "Preferences: Reset window opacity",
+        category: "Preferences",
+        shortcut: None,
+    },
+    PaletteCommand {
+        id: "motion:toggle",
+        title: "Preferences: Toggle reduce motion",
+        category: "Preferences",
         shortcut: None,
     },
     PaletteCommand {
@@ -839,13 +898,19 @@ impl Default for EditorApp {
             picker_new_kind: None,
             picker_new_name: String::new(),
             font_size: 14.0,
-            theme_mode: crate::theme::ThemeMode::Dark,
+            theme_mode: crate::theme::ThemeMode::default(),
             applied_theme: None,
+            window_opacity: 1.0,
+            applied_opacity: None,
+            reduce_motion: false,
+            appearance_popup_open: false,
+            applied_reduce_motion: None,
             quick_open: crate::quick_open::QuickOpenState::default(),
             quick_open_services: crate::quick_open::QuickOpenServices::default(),
             plugin_manager: karkinos_core::plugin::PluginManager::with_default_plugins(),
             extensions_tab: 0,
             extensions: crate::extensions_service::ExtensionsService::default(),
+            extension_catalog: crate::extension_themes::ExtensionCatalog::default(),
             updates: crate::update_service::UpdateService::default(),
             force_close: false,
             terminal_pending_command: None,
@@ -1124,16 +1189,163 @@ impl EditorApp {
 
     /// S5 (Etapa 2): Retorna la paleta de colores del tema activo.
     pub fn theme(&self) -> crate::theme::Theme {
-        self.theme_mode.theme()
+        self.base_theme().with_opacity(self.window_opacity)
+    }
+
+    /// Paleta del tema activo sin la opacidad de ventana. Los temas propios
+    /// salen de `ThemeMode`; los de extensiones, del catálogo instalado (si
+    /// el paquete ya no está, se usa el tema por defecto).
+    pub fn base_theme(&self) -> crate::theme::Theme {
+        match self.theme_mode {
+            crate::theme::ThemeMode::Extension(_) => self
+                .extension_catalog
+                .theme_by_mode(self.theme_mode)
+                .and_then(|t| t.palette().ok())
+                .unwrap_or_else(|| crate::theme::ThemeMode::default().theme()),
+            mode => mode.theme(),
+        }
+    }
+
+    /// Activa el tema de extensión con esa clave (`"<publisher>.<name>/<label>"`)
+    /// y lo informa en la barra de estado. Devuelve `false` si no está
+    /// instalado o si su archivo no se puede leer (queda el tema actual).
+    pub fn apply_extension_theme(&mut self, key: &str) -> bool {
+        let Some(theme) = self.extension_catalog.theme_by_key(key) else {
+            self.doc.status = format!("Extension theme not found: {key}");
+            return false;
+        };
+        match theme.palette() {
+            Ok(_) => {
+                self.theme_mode = theme.mode;
+                self.doc.status = format!("Theme: {}", theme.label);
+                true
+            }
+            Err(err) => {
+                self.doc.status = format!("Couldn't read theme {}: {err}", theme.label);
+                false
+            }
+        }
+    }
+
+    /// Al arrancar: vuelve a activar el tema de extensión guardado, sin
+    /// mensaje si está instalado. Si el paquete ya no está, queda el tema de
+    /// `editor_theme` (que, mientras había un tema de extensión activo, se
+    /// guardó como el tema por defecto) y la barra de estado lo avisa.
+    pub fn restore_extension_theme(&mut self, key: &str) {
+        if key.is_empty() {
+            return;
+        }
+        match self.extension_catalog.theme_by_key(key) {
+            Some(theme) => match theme.palette() {
+                Ok(_) => self.theme_mode = theme.mode,
+                Err(err) => {
+                    self.doc.status = format!("Couldn't read theme {}: {err}", theme.label)
+                }
+            },
+            None => self.doc.status = format!("Extension theme not found: {key}"),
+        }
+    }
+
+    /// Clave a guardar en `editor_extension_theme`: la del tema de
+    /// extensión activo, o vacía si el activo es un tema propio.
+    pub fn extension_theme_storage_key(&self) -> String {
+        self.extension_catalog
+            .theme_by_mode(self.theme_mode)
+            .map(|t| t.key.clone())
+            .unwrap_or_default()
+    }
+
+    /// Relee la carpeta de extensiones. Si el tema activo venía de un
+    /// paquete que ya no está, o su archivo ya no se puede leer (una versión
+    /// nueva lo trae roto), vuelve al tema por defecto y lo avisa.
+    pub fn reload_extension_catalog(&mut self) {
+        let active_label = self
+            .extension_catalog
+            .theme_by_mode(self.theme_mode)
+            .map(|t| t.label.clone());
+        self.extension_catalog =
+            crate::extension_themes::ExtensionCatalog::load(self.extensions.dir());
+        self.applied_theme = None;
+        if !matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_)) {
+            return;
+        }
+        // Una versión nueva del mismo tema puede traer otros colores con la
+        // misma identidad: se vuelven a aplicar los visuals y se vacía la
+        // caché de líneas (su clave es el `ThemeMode`).
+        self.editor_state.layout_cache.clear();
+        match self.extension_catalog.theme_by_mode(self.theme_mode) {
+            None => {
+                self.theme_mode = crate::theme::ThemeMode::default();
+                if let Some(label) = active_label {
+                    self.doc.status = format!("Theme {label} was removed with its package");
+                }
+            }
+            Some(theme) => {
+                if let Err(err) = theme.palette() {
+                    let label = theme.label.clone();
+                    self.theme_mode = crate::theme::ThemeMode::default();
+                    self.doc.status = format!("Couldn't read theme {label}: {err}");
+                }
+            }
+        }
+    }
+
+    /// Terminó la descarga de `file_name`: relee el catálogo y, si el paquete
+    /// trae temas de color, dice cuántos y dónde aplicarlos.
+    pub fn on_vsix_downloaded(&mut self, file_name: &str) {
+        self.reload_extension_catalog();
+        let count = self.extension_catalog.themes_in(file_name).count();
+        if count == 0 {
+            return;
+        }
+        let name = self
+            .extension_catalog
+            .package(file_name)
+            .and_then(|p| p.manifest.as_ref().ok())
+            .map(|m| m.display_name.clone())
+            .unwrap_or_else(|| file_name.to_string());
+        self.doc.status = format!(
+            "Downloaded {name}: {}. Apply from Installed or File → Appearance → Theme.",
+            crate::extension_themes::color_theme_count(count)
+        );
+    }
+
+    /// Borra un `.vsix` descargado y relee el catálogo (sus temas dejan de
+    /// estar disponibles).
+    pub fn delete_vsix_package(&mut self, file_name: &str) -> bool {
+        let deleted = self.extensions.uninstall_vsix(&mut self.doc, file_name);
+        if deleted {
+            self.reload_extension_catalog();
+        }
+        deleted
+    }
+
+    /// Carapace S4: fija la opacidad de ventana (normalizada al rango y
+    /// paso de S4) y la informa en la barra de estado.
+    pub fn set_window_opacity(&mut self, value: f32) {
+        self.window_opacity = crate::theme::clamp_opacity(value);
+        self.doc.status = format!(
+            "Window opacity: {}%",
+            (self.window_opacity * 100.0).round() as u32
+        );
     }
 
     /// S2 (v0.2.81): si cambió el tema, copia sus colores a los
     /// `egui::Visuals` para que menús, popups, ventanas y widgets de egui
     /// lo reflejen al instante (File → Theme o Command Palette).
     pub fn sync_theme_visuals(&mut self, ctx: &egui::Context) {
-        if self.applied_theme != Some(self.theme_mode) {
-            crate::theme::apply_visuals(ctx, &self.theme_mode.theme());
+        if self.applied_theme != Some(self.theme_mode)
+            || self.applied_opacity != Some(self.window_opacity)
+        {
+            crate::theme::apply_visuals(ctx, &self.theme());
             self.applied_theme = Some(self.theme_mode);
+            self.applied_opacity = Some(self.window_opacity);
+        }
+        if self.applied_reduce_motion != Some(self.reduce_motion) {
+            ctx.style_mut(|s| {
+                s.animation_time = if self.reduce_motion { 0.0 } else { 1.0 / 12.0 };
+            });
+            self.applied_reduce_motion = Some(self.reduce_motion);
         }
     }
 
@@ -1949,11 +2161,14 @@ impl EditorApp {
     }
 
     /// v0.2.40: comandos del catálogo filtrados por coincidencia sin
-    /// distinguir mayúsculas sobre `category` y `title`.
-    pub fn filtered_palette_commands(&self) -> Vec<&'static PaletteCommand> {
+    /// distinguir mayúsculas sobre `category` y `title`. Después de los
+    /// fijos van los temas de las extensiones instaladas.
+    pub fn filtered_palette_commands(&self) -> Vec<PaletteCommand> {
         let needle = self.command_palette.query.trim().to_lowercase();
         PALETTE_COMMANDS
             .iter()
+            .cloned()
+            .chain(self.extension_catalog.palette_commands())
             .filter(|command| {
                 needle.is_empty()
                     || command.category.to_lowercase().contains(&needle)
@@ -2050,6 +2265,25 @@ impl EditorApp {
             "debug:step_over" => self.step_over(),
             "debug:step_into" => self.step_in(),
             "debug:stop" => self.stop_debugging(),
+            "theme:tidepool" => {
+                self.theme_mode = crate::theme::ThemeMode::Tidepool;
+                self.doc.status = "Theme: Tidepool".to_string();
+            }
+            "opacity:increase" => {
+                self.set_window_opacity(self.window_opacity + crate::theme::OPACITY_STEP)
+            }
+            "opacity:decrease" => {
+                self.set_window_opacity(self.window_opacity - crate::theme::OPACITY_STEP)
+            }
+            "opacity:reset" => self.set_window_opacity(crate::theme::OPACITY_MAX),
+            "motion:toggle" => {
+                self.reduce_motion = !self.reduce_motion;
+                self.doc.status = if self.reduce_motion {
+                    "Reduce motion: on".to_string()
+                } else {
+                    "Reduce motion: off".to_string()
+                };
+            }
             "theme:dark" => {
                 self.theme_mode = crate::theme::ThemeMode::Dark;
                 self.doc.status = "Theme: Dark".to_string();
@@ -2081,6 +2315,10 @@ impl EditorApp {
             "view:zoom_in" => self.zoom(true),
             "view:zoom_out" => self.zoom(false),
             "view:reset_zoom" => self.reset_zoom(),
+            id if id.starts_with(crate::extension_themes::PALETTE_PREFIX) => {
+                let key = id[crate::extension_themes::PALETTE_PREFIX.len()..].to_string();
+                self.apply_extension_theme(&key);
+            }
             _ => {}
         }
     }

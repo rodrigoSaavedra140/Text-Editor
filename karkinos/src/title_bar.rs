@@ -26,23 +26,31 @@ pub fn title_bar_icon_button(
 
     if response.hovered() {
         let bg = if matches!(icon, TitleBarIcon::Close) {
-            egui::Color32::from_rgb(196, 43, 28) // hover red, like on Windows
+            theme.danger
         } else {
-            egui::Color32::from_white_alpha(25)
+            theme.badge_bg
         };
-        ui.painter().rect_filled(rect, 0.0, bg);
+        let ppp = ui.ctx().pixels_per_point();
+        ui.painter()
+            .rect_filled(crate::theme::snap_rect_to_pixels(rect, ppp), 0.0, bg);
     }
 
-    let stroke_color = egui::Color32::from_gray(225);
-    let stroke = egui::Stroke::new(1.2_f32, stroke_color);
-    let center = rect.center();
+    // Íconos nítidos: el centro cae en el medio de un píxel y las líneas
+    // rectas miden 1 px, así cada trazo horizontal o vertical ocupa un
+    // solo píxel en vez de repartirse entre dos. Las diagonales y el
+    // círculo usan un trazo algo más grueso para igualar el peso visual.
+    let stroke_color = theme.text;
+    let ppp = ui.ctx().pixels_per_point();
+    let stroke = egui::Stroke::new(1.0_f32, stroke_color);
+    let diag = egui::Stroke::new(1.2_f32, stroke_color);
+    let center = crate::theme::crisp_point(rect.center(), 1.0, ppp);
     let painter = ui.painter();
 
     match icon {
         TitleBarIcon::Close => {
             let h = 4.5;
-            painter.line_segment([center + egui::vec2(-h, -h), center + egui::vec2(h, h)], stroke);
-            painter.line_segment([center + egui::vec2(-h, h), center + egui::vec2(h, -h)], stroke);
+            painter.line_segment([center + egui::vec2(-h, -h), center + egui::vec2(h, h)], diag);
+            painter.line_segment([center + egui::vec2(-h, h), center + egui::vec2(h, -h)], diag);
         }
         TitleBarIcon::Minimize => {
             painter.line_segment(
@@ -51,13 +59,14 @@ pub fn title_bar_icon_button(
             );
         }
         TitleBarIcon::Maximize => {
-            let square = egui::Rect::from_center_size(center, egui::vec2(9.0, 9.0));
+            // Lado par: con el centro en medio píxel, los bordes también.
+            let square = egui::Rect::from_center_size(center, egui::vec2(10.0, 10.0));
             painter.rect_stroke(square, 0.0, stroke);
         }
         TitleBarIcon::Restore => {
             // El ícono clásico de "restaurar": dos ventanas superpuestas.
             let back = egui::Rect::from_center_size(center + egui::vec2(2.0, -2.0), egui::vec2(8.0, 8.0));
-            let front = egui::Rect::from_center_size(center + egui::vec2(-1.5, 1.5), egui::vec2(8.0, 8.0));
+            let front = egui::Rect::from_center_size(center + egui::vec2(-2.0, 2.0), egui::vec2(8.0, 8.0));
             painter.rect_stroke(back, 0.0, stroke);
             // Tapamos la parte de atrás que "taparía" la ventana de
             // adelante, para que se vea como dos ventanas de verdad
@@ -68,7 +77,7 @@ pub fn title_bar_icon_button(
         TitleBarIcon::Update => {
             // Círculo abierto arriba + flecha hacia arriba: el glifo de
             // "actualizar", en trazos vectoriales como el resto.
-            painter.circle_stroke(center + egui::vec2(0.0, 1.0), 6.5, stroke);
+            painter.circle_stroke(center + egui::vec2(0.0, 1.0), 6.5, diag);
             painter.line_segment(
                 [
                     center + egui::vec2(0.0, 3.5),
@@ -132,7 +141,7 @@ pub fn icon_close_button(
     }
     let color = crate::theme::lerp_color(
         theme.text_muted,
-        egui::Color32::from_rgb(248, 81, 73),
+        theme.danger,
         hover_t,
     );
     let center = rect.center();
@@ -356,24 +365,19 @@ pub fn status_pill(
         .response
 }
 
-/// UI-2 (v0.2.20): egui 0.27 no tiene pesos de fuente y el proyecto no
-/// incluye una cara Bold, así que `RichText::strong()` solo cambia el color
-/// y no engrosa nada. Para el énfasis del header se dibuja el mismo galley
-/// dos veces con medio píxel de desfase: un negrita simulado, sin assets.
-pub fn faux_bold_label(
+/// Carapace S3.2: etiqueta en Geist SemiBold (peso real, sin el negrita
+/// simulado de dos pasadas que usaba la UI-2).
+pub fn bold_label(
     ui: &mut egui::Ui,
     text: &str,
     color: egui::Color32,
-    font: egui::FontId,
+    size: f32,
     sense: egui::Sense,
 ) -> egui::Response {
-    const OFFSET: f32 = 0.6;
+    let font = crate::fonts::ui_semibold(ui, size);
     let galley = ui.fonts(|f| f.layout_no_wrap(text.to_owned(), font, color));
-    let desired = egui::vec2(galley.size().x + OFFSET, galley.size().y);
-    let (rect, response) = ui.allocate_exact_size(desired, sense);
-    let painter = ui.painter();
-    painter.galley(rect.min, galley.clone(), color);
-    painter.galley(rect.min + egui::vec2(OFFSET, 0.0), galley, color);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
+    ui.painter().galley(rect.min, galley, color);
     response
 }
 

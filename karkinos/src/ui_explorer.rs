@@ -38,10 +38,9 @@ impl EditorApp {
 
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("EXPLORER")
-                    .color(theme.text_muted)
-                    .size(10.0)
-                    .strong(),
+                egui::RichText::new("Explorer")
+                    .color(theme.text)
+                    .font(crate::fonts::ui_semibold(ui, crate::theme::type_scale::BODY)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_close_button(ui, "Close", theme).clicked() {
@@ -70,7 +69,7 @@ impl EditorApp {
         ui.label(
             egui::RichText::new(format!("📂 {root_name}"))
                 .color(theme.text)
-                .size(13.5)
+                .size(crate::theme::type_scale::BODY)
                 .strong(),
         );
         ui.separator();
@@ -106,7 +105,7 @@ impl EditorApp {
                 .inner_margin(egui::Margin::symmetric(6.0, 4.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(icon).size(12.0));
+                        ui.label(egui::RichText::new(icon).size(crate::theme::type_scale::SECONDARY));
                         let input = ui.add_sized(
                             [(ui.available_width() - 64.0).max(60.0), 22.0],
                             egui::TextEdit::singleline(&mut self.explorer.new_item_name)
@@ -158,7 +157,7 @@ impl EditorApp {
                         ui.label(
                             egui::RichText::new(format!("🗑 Delete {name}?"))
                                 .color(theme.text)
-                                .size(11.5),
+                                .size(crate::theme::type_scale::SECONDARY),
                         );
                         ui.with_layout(
                             egui::Layout::right_to_left(egui::Align::Center),
@@ -203,11 +202,11 @@ impl EditorApp {
                 .inner_margin(egui::Margin::symmetric(6.0, 4.0))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("✏").size(12.0));
+                        ui.label(egui::RichText::new("✏").size(crate::theme::type_scale::SECONDARY));
                         ui.label(
                             egui::RichText::new(display)
                                 .color(theme.text_muted)
-                                .size(11.5),
+                                .size(crate::theme::type_scale::SECONDARY),
                         );
                         let input = ui.add_sized(
                             [(ui.available_width() - 64.0).max(60.0), 22.0],

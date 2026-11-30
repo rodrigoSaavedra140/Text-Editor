@@ -1,16 +1,11 @@
 //! Componentes visuales reutilizables del panel de extensiones (T5, S4).
 //!
-//! Todos los colores salen de los tokens de `Theme`; el único literal es
-//! `ERROR_COLOR`, que replica el rojo de diagnósticos de error que ya usa
-//! el editor porque la paleta no tiene un token de error propio.
+//! Todos los colores salen de los tokens de `Theme` (el rojo "Danger" es
+//! `theme.danger` desde Carapace).
 
 use eframe::egui;
 
 use crate::theme::{lerp_color, Theme};
-
-/// Rojo de diagnósticos de error del editor (`editor_widget.rs`), usado
-/// como color "Danger" mientras no exista un token de error en la paleta.
-pub const ERROR_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 90, 90);
 
 // Tarjetas rectas y sobrias: sin esquinas redondeadas y apiladas sin
 // separación (una línea de 1 px las divide).
@@ -55,6 +50,8 @@ pub enum CardState {
     Active,
     /// Entrada de Showcase: sin acción disponible todavía.
     ComingSoon,
+    /// Paquete descargado que Karkinos no puede usar: se puede borrar.
+    Unsupported,
 }
 
 /// Contenido de una tarjeta de extensión.
@@ -121,10 +118,10 @@ pub fn segmented_control(
     labels: &[&str],
 ) -> bool {
     let mut changed = false;
+    // Sin contorno fino: el pozo se distingue del panel por el relleno.
     egui::Frame::none()
-        .fill(theme.surface_bg)
+        .fill(theme.well())
         .rounding(egui::Rounding::same(BUTTON_RADIUS))
-        .stroke(egui::Stroke::new(1.0_f32, theme.border_subtle))
         .inner_margin(egui::Margin::symmetric(3.0, 3.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -143,8 +140,12 @@ pub fn segmented_control(
                         with_alpha(theme.badge_bg, hover_t)
                     };
                     if bg.a() > 0 {
-                        ui.painter()
-                            .rect_filled(rect, egui::Rounding::same(4.0), bg);
+                        let ppp = ui.ctx().pixels_per_point();
+                        ui.painter().rect_filled(
+                            crate::theme::snap_rect_to_pixels(rect, ppp),
+                            egui::Rounding::same(4.0),
+                            bg,
+                        );
                     }
                     let color = if active {
                         theme.text
@@ -176,24 +177,16 @@ pub fn search_field(
     let focused = ui.memory(|m| m.has_focus(id));
     let mut cleared = false;
 
-    let response = egui::Frame::none()
-        .fill(theme.bg)
+    let framed = egui::Frame::none()
+        .fill(theme.well())
         .rounding(egui::Rounding::same(BUTTON_RADIUS))
-        .stroke(egui::Stroke::new(
-            1.0_f32,
-            if focused {
-                theme.border_focus
-            } else {
-                theme.border_subtle
-            },
-        ))
         .inner_margin(egui::Margin::symmetric(8.0, 5.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(
                     egui::RichText::new("🔍")
-                        .size(12.0)
+                        .size(crate::theme::type_scale::SECONDARY)
                         .color(theme.text_muted),
                 );
                 let available = (ui.available_width() - 18.0).max(24.0);
@@ -204,7 +197,7 @@ pub fn search_field(
                         .text_color(theme.text)
                         .hint_text(
                             egui::RichText::new(hint)
-                                .size(11.5)
+                                .size(crate::theme::type_scale::SECONDARY)
                                 .color(theme.text_muted),
                         )
                         .desired_width(available),
@@ -215,8 +208,18 @@ pub fn search_field(
                 edit
             })
             .inner
-        })
-        .inner;
+        });
+    // En reposo el pozo no lleva contorno; con foco, 1 px de acento
+    // alineado a píxeles.
+    if focused {
+        crisp_rect_stroke(
+            ui,
+            framed.response.rect,
+            egui::Rounding::same(BUTTON_RADIUS),
+            egui::Stroke::new(1.0_f32, theme.border_focus),
+        );
+    }
+    let response = framed.inner;
 
     if cleared {
         text.clear();
@@ -285,29 +288,94 @@ fn paint_pill(
             with_alpha(lerp_color(theme.text_muted, theme.text, hover_t), opacity),
         ),
         PillKind::Danger => (
-            with_alpha(ERROR_COLOR, opacity * 0.12 * hover_t),
-            egui::Stroke::new(1.0_f32, with_alpha(ERROR_COLOR, opacity * (0.35 + 0.4 * hover_t))),
-            with_alpha(ERROR_COLOR, opacity),
+            with_alpha(theme.danger, opacity * 0.12 * hover_t),
+            egui::Stroke::new(1.0_f32, with_alpha(theme.danger, opacity * (0.35 + 0.4 * hover_t))),
+            with_alpha(theme.danger, opacity),
         ),
     };
+    let ppp = ui.ctx().pixels_per_point();
     if fill.a() > 0 {
-        ui.painter()
-            .rect_filled(rect, egui::Rounding::same(BUTTON_RADIUS), fill);
+        ui.painter().rect_filled(
+            crate::theme::snap_rect_to_pixels(rect, ppp),
+            egui::Rounding::same(BUTTON_RADIUS),
+            fill,
+        );
     }
     if stroke != egui::Stroke::NONE {
-        ui.painter()
-            .rect_stroke(rect, egui::Rounding::same(BUTTON_RADIUS), stroke);
+        crisp_rect_stroke(ui, rect, egui::Rounding::same(BUTTON_RADIUS), stroke);
     }
     ui.painter()
         .text(rect.center(), egui::Align2::CENTER_CENTER, label, font, text_color);
+}
+
+/// Contorno sin borde doble: el rectángulo se ajusta a píxeles y se achica
+/// medio trazo para que la línea caiga entera dentro de píxeles.
+fn crisp_rect_stroke(ui: &egui::Ui, rect: egui::Rect, rounding: egui::Rounding, stroke: egui::Stroke) {
+    let ppp = ui.ctx().pixels_per_point();
+    let r = crate::theme::crisp_stroke_rect(rect, stroke.width, ppp);
+    let inset = stroke.width * 0.5;
+    let rounding = egui::Rounding {
+        nw: (rounding.nw - inset).max(0.0),
+        ne: (rounding.ne - inset).max(0.0),
+        sw: (rounding.sw - inset).max(0.0),
+        se: (rounding.se - inset).max(0.0),
+    };
+    ui.painter().rect_stroke(r, rounding, stroke);
+}
+
+/// Botón principal (Run): relleno de acento y texto `on_accent`, con el
+/// mismo alto y tipografía que los botones de egui para alinear con ellos.
+/// El hover aclara el relleno; el foco de teclado muestra el anillo de 2 px.
+pub fn primary_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let padding = ui.spacing().button_padding;
+    let text = text_size(ui, label, font.clone());
+    let height = ui.spacing().interact_size.y.max(text.y + 2.0 * padding.y);
+    let size = egui::vec2(text.x + 2.0 * padding.x + 4.0, height);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let hover_t = ui
+            .ctx()
+            .animate_bool_with_time(response.id, response.hovered(), 0.12);
+        let pressed = response.is_pointer_button_down_on();
+        let fill = lerp_color(
+            theme.accent,
+            theme.text,
+            if pressed { 0.28 } else { 0.18 * hover_t },
+        );
+        let rounding = egui::Rounding::same(crate::theme::radius::CONTROL);
+        let ppp = ui.ctx().pixels_per_point();
+        ui.painter()
+            .rect_filled(crate::theme::snap_rect_to_pixels(rect, ppp), rounding, fill);
+        if response.has_focus() {
+            crisp_rect_stroke(
+                ui,
+                rect.expand(3.0),
+                egui::Rounding::same(crate::theme::radius::CONTROL + 3.0),
+                egui::Stroke::new(2.0_f32, theme.accent),
+            );
+        }
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font,
+            theme.on_accent,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn chip(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
     let font = egui::FontId::proportional(10.0);
     let size = text_size(ui, label, font.clone()) + egui::vec2(10.0, 4.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, egui::Rounding::same(4.0), with_alpha(color, 0.16));
+    let ppp = ui.ctx().pixels_per_point();
+    ui.painter().rect_filled(
+        crate::theme::snap_rect_to_pixels(rect, ppp),
+        egui::Rounding::same(4.0),
+        with_alpha(color, 0.16),
+    );
     ui.painter()
         .text(rect.center(), egui::Align2::CENTER_CENTER, label, font, color);
 }
@@ -316,7 +384,7 @@ fn chip(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
 pub fn section_label(ui: &mut egui::Ui, theme: &Theme, label: &str) {
     ui.label(
         egui::RichText::new(label)
-            .size(10.0)
+            .size(crate::theme::type_scale::STATUS)
             .strong()
             .color(theme.text_muted),
     );
@@ -388,6 +456,7 @@ fn extension_card_contents(
         CardState::Available => 80.0,
         CardState::Downloading => 100.0,
         CardState::Downloaded | CardState::Active => 118.0,
+        CardState::Unsupported => 138.0,
         CardState::ComingSoon => 82.0,
     };
     let title_w = (content.available_width() - 36.0 - 12.0 - controls_w).max(40.0);
@@ -403,7 +472,7 @@ fn extension_card_contents(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&card.title)
-                            .size(13.0)
+                            .size(crate::theme::type_scale::BODY)
                             .strong()
                             .color(theme.text),
                     )
@@ -413,7 +482,7 @@ fn extension_card_contents(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(format!("{} · v{}", card.publisher, card.version))
-                            .size(11.0)
+                            .size(crate::theme::type_scale::STATUS)
                             .color(theme.text_muted),
                     )
                     .truncate(true),
@@ -429,20 +498,19 @@ fn extension_card_contents(
                     }
                 }
                 CardState::Downloading => {
-                    ui.add(egui::Spinner::new().size(13.0));
+                    ui.add(egui::Spinner::new().size(crate::theme::type_scale::BODY));
                     ui.label(
                         egui::RichText::new("Downloading…")
-                            .size(10.5)
+                            .size(crate::theme::type_scale::STATUS)
                             .color(theme.text_muted),
                     );
                 }
-                CardState::Downloaded | CardState::Active => {
-                    let label = if card.state == CardState::Active {
-                        "Active"
-                    } else {
-                        "Downloaded"
-                    };
-                    chip(ui, label, theme.accent);
+                CardState::Downloaded | CardState::Active | CardState::Unsupported => {
+                    match card.state {
+                        CardState::Active => chip(ui, "Active", theme.accent),
+                        CardState::Unsupported => chip(ui, "Not supported", theme.text_muted),
+                        _ => chip(ui, "Downloaded", theme.accent),
+                    }
 
                     // Reservamos el lugar del botón para que la fila no salte
                     // cuando aparece en hover; se pinta e interactúa solo cuando
@@ -504,53 +572,18 @@ fn extension_card_contents(
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(
                 egui::RichText::new("⬇")
-                    .size(10.0)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             );
             ui.label(
                 egui::RichText::new(format_count(downloads))
-                    .size(10.5)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             );
         });
     }
 
     action
-}
-
-/// Tarjeta compacta para paquetes `.vsix` ya descargados. Devuelve `true` si
-/// el usuario pidió borrar el paquete.
-pub fn compact_card(ui: &mut egui::Ui, theme: &Theme, title: &str, subtitle: &str) -> bool {
-    card_frame(ui, theme, |content, _, _| compact_card_contents(content, theme, title, subtitle))
-}
-
-fn compact_card_contents(content: &mut egui::Ui, theme: &Theme, title: &str, subtitle: &str) -> bool {
-    let mut delete = false;
-    content.spacing_mut().item_spacing.y = 2.0;
-    content.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(title)
-                        .size(13.0)
-                        .strong()
-                        .color(theme.text),
-                )
-                .truncate(true),
-            );
-            ui.label(
-                egui::RichText::new(subtitle)
-                    .size(11.0)
-                    .color(theme.text_muted),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if pill_button(ui, theme, "Delete", PillKind::Danger).clicked() {
-                delete = true;
-            }
-        });
-    });
-    delete
 }
 
 /// Estado vacío centrado con ícono, título y subtítulo.
@@ -561,7 +594,7 @@ pub fn empty_state(ui: &mut egui::Ui, theme: &Theme, icon: &str, title: &str, su
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new(title)
-                .size(13.0)
+                .size(crate::theme::type_scale::BODY)
                 .strong()
                 .color(theme.text),
         );
@@ -569,7 +602,7 @@ pub fn empty_state(ui: &mut egui::Ui, theme: &Theme, icon: &str, title: &str, su
         ui.add(
             egui::Label::new(
                 egui::RichText::new(subtitle)
-                    .size(10.5)
+                    .size(crate::theme::type_scale::STATUS)
                     .color(theme.text_muted),
             )
             .wrap(true),
@@ -678,22 +711,6 @@ mod tests {
             let (rect, texts) = render_card(width, |ui, theme| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 extension_card(ui, theme, &card);
-            });
-            assert_texts_inside(rect, &texts);
-        }
-    }
-
-    #[test]
-    fn compact_card_contiene_todo_su_texto() {
-        for width in [180.0, 260.0] {
-            let (rect, texts) = render_card(width, |ui, theme| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                compact_card(
-                    ui,
-                    theme,
-                    "rust-lang.rust-analyzer-0.3.2000.vsix",
-                    "12.4 MB · downloaded package waiting to be installed",
-                );
             });
             assert_texts_inside(rect, &texts);
         }

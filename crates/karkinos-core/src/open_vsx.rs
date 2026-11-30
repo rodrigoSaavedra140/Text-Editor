@@ -17,6 +17,10 @@ const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
 /// Tamaño máximo aceptado para un `.vsix` (100 MiB).
 const MAX_DOWNLOAD_BYTES: u64 = 100 * 1024 * 1024;
+/// Tiempo máximo de espera de la descarga de un `package.json` (S2).
+const MANIFEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Tamaño máximo aceptado para un `package.json` (2 MiB).
+const MAX_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Agente HTTP que solo habla `https`, también al seguir redirecciones:
 /// una respuesta que redirija a `http://` se rechaza en vez de bajar el
@@ -36,6 +40,10 @@ pub struct OpenVsxExtension {
     pub description: String,
     pub download_url: String,
     pub download_count: u64,
+    /// URL del `package.json` publicado (`files.manifest`); vacía si la
+    /// búsqueda no la trae. Sirve para saber si funciona antes de bajarla.
+    #[serde(default)]
+    pub manifest_url: String,
 }
 
 impl OpenVsxExtension {
@@ -64,13 +72,17 @@ pub struct OpenVsxClient;
 impl OpenVsxClient {
     /// Performs an Open VSX search query (e.g. `rust`, `theme`, `cargo`).
     pub fn search(query: &str, size: usize) -> Result<OpenVsxSearchResult, String> {
-        let trimmed = query.trim();
-        let query_param = if trimmed.is_empty() { "rust" } else { trimmed };
-        let url = format!(
-            "https://open-vsx.org/api/-/search?query={}&size={}",
-            urlencode(query_param),
-            size.clamp(1, 50)
-        );
+        Self::search_in_category(query, None, size)
+    }
+
+    /// Búsqueda en Open VSX, opcionalmente limitada a una categoría (por
+    /// ejemplo `Themes`). Ver `search_url`.
+    pub fn search_in_category(
+        query: &str,
+        category: Option<&str>,
+        size: usize,
+    ) -> Result<OpenVsxSearchResult, String> {
+        let url = search_url(query, category, size);
 
         let body = https_agent()
             .get(&url)
@@ -97,21 +109,7 @@ impl OpenVsxClient {
             .timeout(DOWNLOAD_TIMEOUT)
             .call()
             .map_err(|e| format!("Download request failed: {}", e))?;
-
-        // Leemos un byte de más que el límite para poder distinguir un
-        // archivo justo en el límite de uno que lo excede.
-        let mut data = Vec::new();
-        response
-            .into_reader()
-            .take(MAX_DOWNLOAD_BYTES + 1)
-            .read_to_end(&mut data)
-            .map_err(|e| format!("Failed to read response body: {}", e))?;
-        if data.len() as u64 > MAX_DOWNLOAD_BYTES {
-            return Err(format!(
-                "Download exceeds the {} byte limit",
-                MAX_DOWNLOAD_BYTES
-            ));
-        }
+        let data = read_limited(response, MAX_DOWNLOAD_BYTES, "Download")?;
 
         if let Some(parent) = destination.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -121,6 +119,72 @@ impl OpenVsxClient {
             .map_err(|e| format!("Failed to write {}: {}", destination.display(), e))?;
 
         Ok(())
+    }
+
+    /// S2: descarga el `package.json` de una extensión (su `manifest_url`)
+    /// para clasificarla antes de bajar el `.vsix`. Solo `https`, con 10 s
+    /// de espera máxima y 2 MiB como tope.
+    pub fn fetch_manifest(manifest_url: &str) -> Result<String, String> {
+        if manifest_url.is_empty() {
+            return Err("Extension does not provide a manifest URL".to_string());
+        }
+        if !is_safe_download_url(manifest_url) {
+            return Err("Refusing unsafe manifest URL".to_string());
+        }
+
+        let response = https_agent()
+            .get(manifest_url)
+            .timeout(MANIFEST_TIMEOUT)
+            .call()
+            .map_err(|e| format!("Manifest request failed: {}", e))?;
+        let data = read_limited(response, MAX_MANIFEST_BYTES, "Manifest")?;
+        String::from_utf8(data).map_err(|e| format!("Invalid UTF-8 manifest: {}", e))
+    }
+}
+
+/// Lee el cuerpo de `response` hasta `limit` bytes. Lee un byte de más que
+/// el límite para distinguir un cuerpo justo en el límite de uno que lo
+/// excede. `what` encabeza el mensaje de error del límite.
+fn read_limited(response: ureq::Response, limit: u64, what: &str) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    response
+        .into_reader()
+        .take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| format!("Failed to read response body: {}", e))?;
+    if data.len() as u64 > limit {
+        return Err(format!("{} exceeds the {} byte limit", what, limit));
+    }
+    Ok(data)
+}
+
+/// URL de búsqueda de Open VSX. Sin categoría, una búsqueda vacía busca
+/// `rust` (lo de siempre). Con categoría la búsqueda vacía se permite y
+/// ordena por cantidad de descargas, para mostrar primero lo más usado.
+/// `size` se limita a 1–50.
+pub fn search_url(query: &str, category: Option<&str>, size: usize) -> String {
+    let trimmed = query.trim();
+    let size = size.clamp(1, 50);
+    match category {
+        None => {
+            let query_param = if trimmed.is_empty() { "rust" } else { trimmed };
+            format!(
+                "https://open-vsx.org/api/-/search?query={}&size={}",
+                urlencode(query_param),
+                size
+            )
+        }
+        Some(category) if trimmed.is_empty() => format!(
+            "https://open-vsx.org/api/-/search?category={}&size={}&sortBy=downloadCount&sortOrder=desc",
+            urlencode(category),
+            size
+        ),
+        Some(category) => format!(
+            "https://open-vsx.org/api/-/search?query={}&category={}&size={}",
+            urlencode(trimmed),
+            urlencode(category),
+            size
+        ),
     }
 }
 
@@ -180,6 +244,11 @@ pub fn parse_search_json(json_str: &str) -> Result<OpenVsxSearchResult, String> 
                 .or_else(|| item.get("downloadUrl").and_then(|d| d.as_str()))
                 .unwrap_or_default()
                 .to_string();
+            let manifest_url = item.get("files")
+                .and_then(|f| f.get("manifest"))
+                .and_then(|m| m.as_str())
+                .unwrap_or_default()
+                .to_string();
 
             if !namespace.is_empty() && !name.is_empty() {
                 extensions.push(OpenVsxExtension {
@@ -190,6 +259,7 @@ pub fn parse_search_json(json_str: &str) -> Result<OpenVsxSearchResult, String> 
                     description,
                     download_url,
                     download_count,
+                    manifest_url,
                 });
             }
         }
@@ -305,5 +375,67 @@ mod tests {
         let res = parse_search_json(empty_payload).expect("should parse empty array");
         assert_eq!(res.total, 0);
         assert!(res.extensions.is_empty());
+    }
+
+    /// S2: `manifest_url` sale de `files.manifest`; vacío si falta.
+    #[test]
+    fn parse_search_json_lee_manifest_url() {
+        let json = r#"{ "extensions": [
+            { "namespace": "a", "name": "uno", "version": "1.0.0",
+              "files": { "download": "https://x/uno.vsix",
+                         "manifest": "https://open-vsx.org/api/a/uno/1.0.0/file/package.json" } },
+            { "namespace": "b", "name": "dos", "version": "2.0.0",
+              "files": { "download": "https://x/dos.vsix" } }
+        ] }"#;
+        let result = parse_search_json(json).unwrap();
+        assert_eq!(
+            result.extensions[0].manifest_url,
+            "https://open-vsx.org/api/a/uno/1.0.0/file/package.json"
+        );
+        assert_eq!(result.extensions[1].manifest_url, "");
+    }
+
+    /// S2: `fetch_manifest` rechaza URLs vacías o inseguras antes de tocar la red.
+    #[test]
+    fn fetch_manifest_rechaza_urls_inseguras_sin_red() {
+        for url in ["", "http://open-vsx.org/package.json", "file:///etc/passwd", "https://a b"] {
+            let err = OpenVsxClient::fetch_manifest(url).unwrap_err();
+            assert!(
+                err == "Extension does not provide a manifest URL"
+                    || err == "Refusing unsafe manifest URL",
+                "{url:?} → {err}"
+            );
+        }
+        assert_eq!(
+            OpenVsxClient::fetch_manifest("http://x/p.json").unwrap_err(),
+            "Refusing unsafe manifest URL"
+        );
+        assert_eq!(
+            OpenVsxClient::fetch_manifest("").unwrap_err(),
+            "Extension does not provide a manifest URL"
+        );
+    }
+
+    /// S9: la URL de búsqueda. Sin categoría se conserva lo de siempre
+    /// (búsqueda vacía → `rust`); con `Themes` se filtra por categoría, la
+    /// búsqueda vacía se permite y se ordena por descargas.
+    #[test]
+    fn search_url_con_y_sin_categoria() {
+        assert_eq!(
+            search_url("", None, 25),
+            "https://open-vsx.org/api/-/search?query=rust&size=25"
+        );
+        assert_eq!(
+            search_url("rust analyzer", None, 99),
+            "https://open-vsx.org/api/-/search?query=rust%20analyzer&size=50"
+        );
+        assert_eq!(
+            search_url("  ", Some("Themes"), 25),
+            "https://open-vsx.org/api/-/search?category=Themes&size=25&sortBy=downloadCount&sortOrder=desc"
+        );
+        assert_eq!(
+            search_url("night owl", Some("Themes"), 25),
+            "https://open-vsx.org/api/-/search?query=night%20owl&category=Themes&size=25"
+        );
     }
 }

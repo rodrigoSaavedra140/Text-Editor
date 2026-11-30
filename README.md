@@ -16,13 +16,15 @@ karkinos/                  # GUI crate (eframe/egui)
     ├── ui.rs              # Layout: title bar, sidebar, editor, dock, modals
     ├── editor_widget.rs   # Editor rendering, input, gutter, folding, minimap
     ├── title_bar.rs       # Frameless title bar with vector icons
-    ├── syntax.rs          # Tokenizers, layout cache, colorizer (10+ languages)
-    ├── theme.rs           # Theme palettes (Dark, Monokai, Dracula) and tokens
+    ├── syntax.rs          # Language detection, tokenizers, layout cache, colorizer
+    ├── syntax_table.rs    # Table-driven highlighter for 29 more languages (Python, Go, Shell, YAML, TOML…)
+    ├── theme.rs           # Theme palettes (Tidepool, Dark, Monokai, Dracula, One Dark), tokens and opacity
     ├── quick_open.rs      # Async fuzzy file finder (Ctrl+P)
     ├── document_service.rs# Tabs, buffers, save/close orchestration
     ├── lsp_service.rs     # LSP bridge: hover, code actions, rename, diagnostics
     ├── cargo_service.rs   # Cargo pipeline panel
     ├── dap_service.rs     # Debug Adapter Protocol panel
+    ├── extension_themes.rs# Installed .vsix catalog and VS Code theme mapping
     ├── terminal_service.rs# Multi-tab PTY dock
     ├── ast_worker.rs      # Background tree-sitter parser
     ├── git_status_worker.rs
@@ -46,6 +48,9 @@ crates/karkinos-core/      # UI-agnostic engine
     ├── terminal.rs        # PTY terminal emulator
     ├── plugin.rs          # Plugin trait and manager
     ├── open_vsx.rs        # Open VSX registry client
+    ├── vsix.rs            # Bounded in-memory .vsix (ZIP) reader
+    ├── extension_manifest.rs # Extension package.json and compatibility
+    ├── vscode_theme.rs    # VS Code color theme parser (JSONC, include, scopes)
     └── platform.rs        # Platform helpers
 ```
 
@@ -100,6 +105,36 @@ One-time setup, for the maintainer:
 6. **Tag a release** (`git tag vX.Y.Z && git push origin vX.Y.Z`) and check that the *Publish karkinos-bin to the AUR* job is green.
 
 Never commit the private key. The workflow passes it through an environment variable (never interpolated into a script, so it cannot leak into the log), writes it to a `0600` file inside the ephemeral runner and deletes that file when the step ends.
+
+## 🎨 Appearance
+
+Karkinos uses the **Carapace** design: the rail, sidebar, editor and bottom panel are rounded plates floating over the window background, separated by 6px seams. The status bar sits in the bottom seam.
+
+- **Themes**: Tidepool (default for new installs), Dark (Graphite), Monokai, Dracula and One Dark. Change them in *File → Appearance* or with `Preferences: Theme: …` in the Command Palette.
+- **Window opacity**: 55–100% in 5% steps, saved between sessions.
+  - *File → Appearance → Window opacity* or the gear button at the bottom of the rail opens the slider.
+  - The half-disc button on the rail cycles 100% → 85% → 70%.
+  - The Command Palette has `Preferences: Increase window opacity`, `Decrease window opacity` and `Reset window opacity`.
+  - The code area never drops below 88% so it stays readable. Transparency depends on your compositor and may have no effect on WSLg.
+- **Reduce motion**: *File → Appearance → Reduce motion*, or `Preferences: Toggle reduce motion` in the Command Palette, turns off UI animations.
+- **Fonts**: Geist for the interface and Geist Mono for code, both under the SIL Open Font License (`karkinos/assets/fonts/OFL.txt`).
+
+## 🖍️ Syntax Highlighting
+
+Karkinos detects the language from the file extension, from well-known file names (`Dockerfile`, `Makefile`, `CMakeLists.txt`, `PKGBUILD`, `.bashrc`, `Gemfile`, `Cargo.lock`…), and from the shebang or header of files without an extension (`#!/usr/bin/env python3`, `<?php`, `<?xml`).
+
+Supported languages: Rust (with Tree-sitter), C, C++, Java, JavaScript / TypeScript, SQL, HTML, CSS, Markdown, JSON, Python, Go, Shell, TOML, YAML, Ruby, PHP, C#, Kotlin, Swift, Lua, Dockerfile, Makefile, XML, Scala, Dart, Haskell, Elixir, Perl, R, Zig, PowerShell, INI, Clojure, CMake, Protocol Buffers, Groovy, Julia and Nix.
+
+Highlighting works line by line. A block comment or string that continues onto the next lines is colored only on the line where it starts.
+
+## 🧩 Extensions
+
+The Extensions sidebar downloads packages (`.vsix`) from [Open VSX](https://open-vsx.org) into `~/.karkinos/extensions`. Karkinos reads each package without unpacking it and shows on its card what it contributes.
+
+- **Color themes work.** A package's themes appear in File → Appearance → Theme under "From extensions", in the command palette as `Preferences: Theme: <name>`, and as `Apply` buttons on the package card in Installed. Karkinos remembers your choice between sessions. Turn on **Themes only** in the Marketplace to search theme packages.
+- **Everything else is marked as not supported.** Extensions that run JavaScript (language servers, formatters, debuggers) need VS Code's extension host, which Karkinos doesn't have. Grammars, snippets and icon themes aren't supported yet. The card in Installed says which case applies.
+
+Deleting a package removes its themes. If one of them was active, Karkinos switches back to the default theme.
 
 ## ⌨️ Main Keyboard Shortcuts
 

@@ -7,6 +7,7 @@ mod dap_service;
 mod document_service;
 mod editor_widget;
 mod explorer_ops;
+mod extension_themes;
 mod extensions_service;
 mod fonts;
 mod git_diff_worker;
@@ -15,6 +16,7 @@ mod git_status_worker;
 mod lsp_service;
 mod quick_open;
 mod syntax;
+mod syntax_table;
 mod terminal_service;
 mod theme;
 mod title_bar;
@@ -131,7 +133,10 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([900.0, 650.0]) // tamaño de referencia antes de maximizar
         .with_maximized(true)
         .with_resizable(true)
-        .with_decorations(false); // barra de título propia, ver custom_title_bar en ui.rs
+        .with_decorations(false) // barra de título propia, ver custom_title_bar en ui.rs
+        // Carapace S4: la ventana admite transparencia; cada placa pinta su
+        // propio alfa según la opacidad elegida (1.0 = opaca).
+        .with_transparent(true);
 
     // Ícono de la barra de título / taskbar con transparencia alfa para
     // que no quede un recuadro negro en el dock o panel del sistema.
@@ -171,6 +176,9 @@ fn main() -> eframe::Result<()> {
         if let Some(path) = target_path {
             app.init_from_cli_path(&path);
         }
+        // Paquetes `.vsix` instalados y sus temas: se leen antes de
+        // restaurar el tema guardado, que puede venir de una extensión.
+        app.reload_extension_catalog();
         if let Some(storage) = &cc.storage {
             if let Some(size) = storage.get_string("editor_font_size") {
                 if let Some(parsed) = crate::app::font_size_from_string(&size) {
@@ -181,12 +189,23 @@ fn main() -> eframe::Result<()> {
             if let Some(theme_str) = storage.get_string("editor_theme") {
                 app.theme_mode = crate::theme::ThemeMode::from_storage_str(&theme_str);
             }
+            if let Some(key) = storage.get_string("editor_extension_theme") {
+                app.restore_extension_theme(&key);
+            }
+            if let Some(opacity) = storage.get_string("window_opacity") {
+                if let Some(parsed) = crate::app::opacity_from_string(&opacity) {
+                    app.window_opacity = parsed;
+                }
+            }
+            if let Some(flag) = storage.get_string("reduce_motion") {
+                app.reduce_motion = flag == "true";
+            }
         }
         // S2 (v0.2.81): los widgets propios de egui (menús, popups,
         // ventanas, botones) usan la paleta del tema activo en vez de la
         // interna de egui. `apply_visuals` conserva además el sistema de
         // diseño de la UI-1 (esquinas de 6/10 px y sombra de elevación).
-        crate::theme::apply_visuals(&cc.egui_ctx, &app.theme_mode.theme());
+        crate::theme::apply_visuals(&cc.egui_ctx, &app.theme());
         Box::new(app)
     }))
 }
