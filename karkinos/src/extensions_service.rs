@@ -296,8 +296,20 @@ impl ExtensionsService {
 
     /// S2: compatibilidad de un resultado del Marketplace. Sin URL de
     /// manifiesto es `Failed`; mientras no hay respuesta es `Pending`.
+    ///
+    /// S4 (R3-001): mientras corre una búsqueda nueva, todo lo que no está
+    /// clasificado se lee como `Pending`: los chequeos de la búsqueda vieja
+    /// se descartan y los fallidos se vuelven a pedir cuando lleguen los
+    /// resultados, así que todavía no se sabe que fallen.
     pub fn compatibility(&self, ext: &OpenVsxExtension) -> CompatState {
-        if let Some(state) = self.compat.get(&compat_key(ext)) {
+        let stored = self.compat.get(&compat_key(ext));
+        if let Some(state @ CompatState::Ready(_)) = stored {
+            return state.clone();
+        }
+        if self.open_vsx_searching {
+            return CompatState::Pending;
+        }
+        if let Some(state) = stored {
             return state.clone();
         }
         if ext.manifest_url.is_empty() {
@@ -489,6 +501,61 @@ mod tests {
             CompatState::Ready(Compatibility::Themes { count: 1, partial: false })
         );
         assert_eq!(app.extensions.compatibility(&no_manifest), CompatState::Failed);
+    }
+
+    /// S4 (R3-001): mientras corre una búsqueda nueva, lo que no está
+    /// clasificado se lee como `Pending`, nunca `Failed`; al llegar los
+    /// resultados nuevos vuelve a decir lo que corresponde.
+    #[test]
+    fn compat_lee_pending_mientras_corre_una_busqueda_nueva() {
+        use std::time::{Duration, Instant};
+
+        let mut app = EditorApp::default();
+        app.extensions.manifest_fetcher = Arc::new(|_: &str| Err("offline".to_string()));
+        let failed = ext_with_manifest("failed", "https://m/failed.json");
+        let pending = ext_with_manifest("pending", "https://m/pending.json");
+        let bare = ext_with_manifest("bare", "");
+        let ready = ext_with_manifest("ready", "https://m/ready.json");
+        let themes = CompatState::Ready(Compatibility::Themes { count: 1, partial: false });
+        app.extensions.set_compatibility(&failed, CompatState::Failed);
+        app.extensions.set_compatibility(&pending, CompatState::Pending);
+        app.extensions.set_compatibility(&ready, themes.clone());
+
+        // Una búsqueda nueva en curso (sin red): la generación avanza y un
+        // chequeo de la búsqueda vieja que llega tarde se descarta.
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.extensions.open_vsx_rx = Some(rx);
+        app.extensions.open_vsx_searching = true;
+        app.extensions.search_generation += 1;
+        let current = app.extensions.search_generation;
+        app.extensions.shared_generation.store(current, Ordering::SeqCst);
+        let old = current - 1;
+        app.extensions.compat_tx.send((old, compat_key(&pending), CompatState::Failed)).unwrap();
+        app.extensions.poll_open_vsx(&mut app.doc);
+
+        for ext in [&failed, &pending, &bare] {
+            assert_eq!(app.extensions.compatibility(ext), CompatState::Pending, "{}", ext.name);
+        }
+        assert_eq!(app.extensions.compatibility(&ready), themes);
+
+        // Llegan los resultados nuevos: sin manifiesto vuelve a ser `Failed`
+        // y lo que falla al bajarse también.
+        tx.send(Ok(OpenVsxSearchResult {
+            total: 3,
+            extensions: vec![failed.clone(), bare.clone(), ready.clone()],
+        }))
+        .unwrap();
+        app.extensions.poll_open_vsx(&mut app.doc);
+        assert!(!app.extensions.open_vsx_searching);
+        assert_eq!(app.extensions.compatibility(&bare), CompatState::Failed);
+        assert_eq!(app.extensions.compatibility(&ready), themes);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.extensions.compatibility(&failed) == CompatState::Pending {
+            assert!(Instant::now() < deadline, "el chequeo no terminó");
+            std::thread::sleep(Duration::from_millis(5));
+            app.extensions.poll_open_vsx(&mut app.doc);
+        }
+        assert_eq!(app.extensions.compatibility(&failed), CompatState::Failed);
     }
 
     /// S2: tras una búsqueda se bajan los manifiestos en segundo plano, con a

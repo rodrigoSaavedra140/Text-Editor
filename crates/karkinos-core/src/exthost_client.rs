@@ -6,7 +6,10 @@
 //!   Así un host colgado con la tubería llena no puede congelar un frame.
 //! - Un hilo lector decodifica los frames del stdout del host hacia otro canal,
 //!   que la UI vacía en cada frame con `poll`, como los servicios LSP y de
-//!   terminal.
+//!   terminal. Si el stdout llega a EOF o trae un flujo inválido, el lector
+//!   marca el cliente como muerto y guarda el motivo (`last_error`).
+//! - Un hilo de stderr guarda las últimas [`STDERR_TAIL_LINES`] líneas de log
+//!   del host (`stderr_tail`).
 //! - `shutdown` (y `Drop`) piden el apagado, esperan como mucho
 //!   [`SHUTDOWN_TIMEOUT`] y luego matan el proceso.
 
@@ -14,9 +17,11 @@ pub use karkinos_exthost_protocol as protocol;
 
 use protocol::{read_frame_into, write_frame, Body, Message};
 use std::ffi::OsStr;
-use std::io::{self, BufReader, BufWriter};
+use std::collections::VecDeque;
+use std::io::{self, BufRead, BufReader, BufWriter, Read};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +32,19 @@ pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 pub const NOTIFICATION_ID: u32 = 0;
 
 const PIPE_BUFFER: usize = 64 * 1024;
+
+/// Cuántas líneas del stderr del host guarda `stderr_tail` (S4, R4-002).
+pub const STDERR_TAIL_LINES: usize = 200;
+
+/// Largo máximo de una línea de stderr: una línea más larga se corta en
+/// trozos, para que un host sin saltos de línea no agote la memoria.
+const STDERR_LINE_MAX: u64 = 8 * 1024;
+
+/// Bloquea un mutex aunque otro hilo haya entrado en pánico con él tomado:
+/// los datos (un motivo y unas líneas de log) siguen siendo válidos.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Cómo terminó el proceso del host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +62,10 @@ pub struct ExtensionHostClient {
     inbox: Receiver<Message>,
     next_id: u32,
     finished: Option<ShutdownStatus>,
+    /// Motivo por el que el lector se detuvo; `Some` deja al cliente muerto.
+    dead: Arc<Mutex<Option<String>>>,
+    /// Últimas líneas del stderr del host.
+    stderr_tail: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl std::fmt::Debug for ExtensionHostClient {
@@ -52,6 +74,7 @@ impl std::fmt::Debug for ExtensionHostClient {
             .field("pid", &self.child.id())
             .field("next_id", &self.next_id)
             .field("finished", &self.finished)
+            .field("last_error", &self.last_error())
             .finish()
     }
 }
@@ -64,16 +87,20 @@ impl ExtensionHostClient {
 
     /// Arranca el host con un `Command` ya preparado (argumentos, entorno,
     /// directorio). Stdin y stdout se conectan al protocolo; stderr se
-    /// descarta para que los logs del host no ensucien la terminal del editor.
+    /// captura en memoria (ver `stderr_tail`) para que los logs del host no
+    /// ensucien la terminal del editor.
     pub fn spawn_command(mut cmd: Command) -> io::Result<Self> {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         crate::platform::configure_background_command(&mut cmd);
         let mut child = cmd.spawn()?;
         let missing = |what| io::Error::other(format!("extension host {what} is not piped"));
         let stdin = child.stdin.take().ok_or_else(|| missing("stdin"))?;
         let stdout = child.stdout.take().ok_or_else(|| missing("stdout"))?;
+        let stderr = child.stderr.take().ok_or_else(|| missing("stderr"))?;
+        let dead = Arc::new(Mutex::new(None::<String>));
+        let stderr_tail = Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_TAIL_LINES)));
 
         let (outbox, to_write) = mpsc::channel::<Message>();
         let (received, inbox) = mpsc::channel::<Message>();
@@ -89,25 +116,49 @@ impl ExtensionHostClient {
                 }
                 // Al soltar `w` se cierra el stdin del host: EOF.
             });
+        let reader_dead = Arc::clone(&dead);
         let reader = thread::Builder::new()
             .name("exthost-reader".into())
             .spawn(move || {
                 let mut r = BufReader::with_capacity(PIPE_BUFFER, stdout);
                 let mut buf = Vec::new();
-                loop {
+                let reason = loop {
                     match read_frame_into(&mut r, &mut buf) {
                         Ok(Some(msg)) => {
+                            // El cliente se soltó: nadie leerá el motivo.
                             if received.send(msg).is_err() {
-                                break;
+                                return;
                             }
                         }
-                        Ok(None) => break,
+                        Ok(None) => break "extension host closed its stdout (EOF)".to_string(),
                         Err(e) if !e.is_stream_fatal() => {}
-                        Err(_) => break,
+                        Err(e) => break format!("extension host stream is broken: {e}"),
                     }
+                };
+                *lock(&reader_dead) = Some(reason);
+            });
+        let tail = Arc::clone(&stderr_tail);
+        let stderr_reader = thread::Builder::new()
+            .name("exthost-stderr".into())
+            .spawn(move || {
+                let mut r = BufReader::new(stderr);
+                let mut line = Vec::new();
+                loop {
+                    line.clear();
+                    match (&mut r).take(STDERR_LINE_MAX).read_until(b'\n', &mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                    let text = String::from_utf8_lossy(&line);
+                    let text = text.trim_end_matches(['\n', '\r']).to_string();
+                    let mut tail = lock(&tail);
+                    if tail.len() == STDERR_TAIL_LINES {
+                        tail.pop_front();
+                    }
+                    tail.push_back(text);
                 }
             });
-        if let Err(e) = writer.and(reader) {
+        if let Err(e) = writer.and(reader).and(stderr_reader) {
             let _ = child.kill();
             let _ = child.wait();
             return Err(e);
@@ -119,6 +170,8 @@ impl ExtensionHostClient {
             inbox,
             next_id: 1,
             finished: None,
+            dead,
+            stderr_tail,
         })
     }
 
@@ -127,10 +180,14 @@ impl ExtensionHostClient {
         self.child.id()
     }
 
-    /// Envía un request sin bloquear y devuelve su id. Si el host ya terminó,
-    /// el mensaje se descarta; `is_running` lo indica.
+    /// Envía un request sin bloquear y devuelve su id. Si el host ya terminó
+    /// o el cliente está muerto, el mensaje se descarta; `is_running` lo
+    /// indica.
     pub fn request(&mut self, body: Body) -> u32 {
         let id = self.take_id();
+        if self.last_error().is_some() {
+            return id;
+        }
         if let Some(outbox) = &self.outbox {
             let _ = outbox.send(Message::Request { id, body });
         }
@@ -152,9 +209,24 @@ impl ExtensionHostClient {
         out
     }
 
-    /// `true` mientras el proceso del host siga vivo.
+    /// S4 (R4-001): por qué el lector se detuvo (EOF o un flujo inválido).
+    /// `None` mientras el cliente esté vivo.
+    pub fn last_error(&self) -> Option<String> {
+        lock(&self.dead).clone()
+    }
+
+    /// S4 (R4-002): las últimas [`STDERR_TAIL_LINES`] líneas del stderr del
+    /// host, de la más vieja a la más nueva, sin el salto de línea.
+    pub fn stderr_tail(&self) -> Vec<String> {
+        lock(&self.stderr_tail).iter().cloned().collect()
+    }
+
+    /// `true` mientras el proceso del host siga vivo y su stdout siga
+    /// entregando frames válidos.
     pub fn is_running(&mut self) -> bool {
-        self.finished.is_none() && matches!(self.child.try_wait(), Ok(None))
+        self.finished.is_none()
+            && self.last_error().is_none()
+            && matches!(self.child.try_wait(), Ok(None))
     }
 
     /// Pide `Shutdown`, cierra el stdin del host y espera como mucho
@@ -165,7 +237,8 @@ impl ExtensionHostClient {
         if let Some(status) = self.finished {
             return Ok(status);
         }
-        if let Some(outbox) = self.outbox.take() {
+        let alive = self.last_error().is_none();
+        if let Some(outbox) = self.outbox.take().filter(|_| alive) {
             let id = self.take_id();
             let _ = outbox.send(Message::Request {
                 id,
@@ -173,6 +246,8 @@ impl ExtensionHostClient {
             });
             // Soltar el emisor termina el hilo escritor tras el último frame.
         }
+        // Con el cliente muerto no se envía nada: soltar el emisor (arriba)
+        // ya cierra el stdin del host, que es su señal de salida.
         let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
         let mut nap = Duration::from_micros(100);
         let status = loop {
@@ -281,5 +356,88 @@ mod tests {
             .unwrap()
             .success();
         assert!(!alive, "process {pid} still alive after drop");
+    }
+
+    /// Arranca un host falso escrito en `sh`.
+    #[cfg(unix)]
+    fn fake_host(script: &str) -> ExtensionHostClient {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", script]);
+        ExtensionHostClient::spawn_command(cmd).unwrap()
+    }
+
+    /// Espera hasta `limit` a que se cumpla `cond`.
+    #[cfg(unix)]
+    fn wait_until(limit: Duration, mut cond: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if cond() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cond()
+    }
+
+    // S4 (R4-001): basura en el stdout del host es un error fatal del flujo:
+    // el cliente queda muerto aunque el proceso siga vivo, `last_error` da el
+    // motivo y `request` devuelve su id sin enviar nada.
+    #[cfg(unix)]
+    #[test]
+    fn exthost_garbage_on_stdout_marks_the_client_dead() {
+        // Declara un frame de 4 GiB y luego cuenta los bytes que recibe por
+        // stdin hasta el EOF; el conteo sale por stderr.
+        let mut client = fake_host(r"printf '\377\377\377\377junk'; exec wc -c >&2");
+        assert!(
+            wait_until(Duration::from_secs(2), || !client.is_running()),
+            "the client should be dead after garbage"
+        );
+        assert!(matches!(client.child.try_wait(), Ok(None)), "the process is still alive");
+        let reason = client.last_error().expect("a dead client says why");
+        assert!(reason.contains("exceeds"), "{reason}");
+        assert_eq!(client.request(Body::Ping { nonce: 7 }), 1);
+        // Al apagar se cierra el stdin sin enviar nada: `wc` cuenta 0 bytes.
+        assert!(matches!(client.shutdown().unwrap(), ShutdownStatus::Exited(_)));
+        assert!(
+            wait_until(Duration::from_secs(2), || !client.stderr_tail().is_empty()),
+            "wc should report through stderr"
+        );
+        assert_eq!(client.stderr_tail()[0].trim(), "0");
+    }
+
+    // S4 (R4-001): el EOF del stdout del host también deja al cliente muerto.
+    #[cfg(unix)]
+    #[test]
+    fn exthost_stdout_eof_marks_the_client_dead() {
+        let mut client = fake_host("exec >&-; exec cat >/dev/null");
+        assert!(
+            wait_until(Duration::from_secs(2), || !client.is_running()),
+            "the client should be dead after EOF"
+        );
+        assert!(matches!(client.child.try_wait(), Ok(None)), "the process is still alive");
+        let reason = client.last_error().expect("a dead client says why");
+        assert!(reason.contains("EOF"), "{reason}");
+        assert!(matches!(client.shutdown().unwrap(), ShutdownStatus::Exited(_)));
+    }
+
+    // S4 (R4-002): el stderr del host se guarda en un anillo de las últimas
+    // 200 líneas.
+    #[cfg(unix)]
+    #[test]
+    fn exthost_stderr_tail_keeps_the_last_200_lines() {
+        let client = fake_host(
+            "i=0; while [ $i -lt 250 ]; do echo \"line $i\" >&2; i=$((i+1)); done; \
+             exec cat >/dev/null",
+        );
+        assert!(
+            wait_until(Duration::from_secs(5), || {
+                client.stderr_tail().last().map(String::as_str) == Some("line 249")
+            }),
+            "stderr was not captured: {:?}",
+            client.stderr_tail().last()
+        );
+        let tail = client.stderr_tail();
+        assert_eq!(tail.len(), STDERR_TAIL_LINES);
+        assert_eq!(tail[0], "line 50");
     }
 }
