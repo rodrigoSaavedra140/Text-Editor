@@ -48,40 +48,43 @@ Acceptance, derived only from S1:
 | `--paper-ink` | `#2A1411` | ink on cream | Body text on paper bands |
 | `--paper-line` | `#D9C2A3` | | Hairlines and table rules on paper |
 | `--tide` | `#12333C` | the app's Tidepool shell | Code panels and the editor mockup frame |
+| `--tide-plate` | `#09212B` | the app's Tidepool editor plate (`theme.rs`) | Code canvas inside the editor mockup |
 | `--tide-amber` | `#FFB53D` | the app's accent | Only inside code and editor mockups |
 
 Rules:
-- Text on dark is `--nib` (≥ 12:1 on `--shell`). Secondary text on dark is `--nib` at 72% opacity, and must stay ≥ 4.5:1.
-- Text on paper is `--paper-ink` (≥ 12:1 on `--nib`).
-- `--ember` on `--shell` is used for links and focus (≥ 4.5:1). `--carapace` is never used for small text on dark: it fails 4.5:1.
-- Measure every pair with a contrast checker and record the values in this document's Log. If one fails, adjust only lightness.
-- Code samples use the app's Tidepool syntax colors (keyword `#FFB53D`, type `#55DDF2`, string `#B6EE70`, comment `#6E979C`, number `#FF8C68` on `--tide`). The site then shows the real editor look.
+- Text on dark is `--nib` (`14.64:1` on `--shell`, `13.77:1` on `--shell-2`). Secondary text on dark is `--nib` at 72% opacity (`7.84:1` on `--shell`, `7.58:1` on `--shell-2`, ≥ 4.5:1).
+- Text on paper is `--paper-ink` (`13.10:1` on `--nib`). Secondary text on paper is `--paper-ink` at 72% opacity (`6.03:1` on `--nib`).
+- `--ember` on `--shell` (`6.08:1`) and `--shell-2` (`5.72:1`) is used for links and focus rings on dark bands. `--carapace` is never used for small text on dark (`3.11:1`, fails 4.5:1).
+- On paper bands (`--nib`), links use `--carapace` (`4.71:1`, darkening to `--paper-ink` `13.10:1` on hover with underline) and focus rings use `--carapace` (`4.71:1`), never `--ember` (`2.41:1`, fails WCAG 1.4.11 and 1.4.3). Define a band-aware `--focus-ring` custom property (`--ember` on dark bands, `--carapace` on paper bands).
+- Primary button default is `--nib` text on `--carapace` fill (`4.71:1`); on hover, fill shifts to `--ember` and text switches to `--shell` (`6.08:1` — keeping `--nib` on `--ember` would drop to `2.41:1` and fail WCAG AA).
+- All pairs above are pre-verified in L4; if any token changes during implementation, re-measure with a contrast checker, adjust only lightness, and record the updated values in `## Log`.
+- Code samples use the app's Tidepool syntax colors (text `#EEF8F6`, keyword `#FFB53D`, type `#55DDF2`, string `#B6EE70`, comment `#6E979C`, number `#FF8C68` on `--tide-plate` inside `--tide` chrome; comments hit `5.20:1` on `--tide-plate`). The site then shows the real editor look.
 
 ### S4 — Typography
 - One family, the same as the app: **Geist** for everything and **Geist Mono** for code only.
-  - Self-host the woff2 files under `docs/assets/fonts/` (the app already ships Geist; reuse the files from `karkinos/assets/fonts/` when present, otherwise use the official Vercel release, which is under the OFL).
+  - Self-host Latin-subset `.woff2` files under `docs/assets/fonts/`. Note: `karkinos/assets/fonts/` currently ships TTF files for Geist 400/600 and Geist Mono 400/700, without Geist 800; convert/subset the existing weights and fetch Geist 800 (or Geist Variable `.woff2`) from the official Vercel release (OFL).
   - No Google Fonts request.
 - Weights: 400 for body, 600 for UI, 800 for display.
-- Scale (px, desktop / mobile): wordmark 168/64 · h2 56/34 · h3 24/20 · body 18/17 · small 15/14 · code 15/14.
+- Scale (px, desktop / mobile): wordmark `clamp(4rem, 11vw, 10.5rem)` (64–168 px) · h2 56/34 · h3 24/20 · body 18/17 · small 15/14 · code 15/14.
 - Line height: body 1.6, display 0.95.
-- The display wordmark "Karkinos" in the hero is set in Geist 800 with tight tracking (−0.04em). Its letterforms are **cut by one diagonal facet**: a `clip-path` polygon removes a sliver along a 12° line, echoing the logo's facets. This is the type treatment that carries the personality.
+- The display wordmark "Karkinos" in the hero is set in Geist 800 with tight tracking (−0.04em) and spans the full hero width above the two-column content split so it never collides with the editor mockup at 1024–1440 px. Its letterforms carry **one legibility-safe diagonal facet cut** along a 12° plane (chamfering only a deliberate edge sliver or crisp split hairline, verified legible at both 64 px and 168 px). This is the type treatment that carries the personality.
 - Sentence case everywhere. Line length ≤ 70ch.
 
 ### S5 — Layout and sections (left aligned; the editor mockup is the only centered object)
 ```
 ┌ dark: shell ──────────────────────────────────────────────────────────────┐
-│ ◆ Karkinos            Features  Speed  Extensions  Download   [GitHub]     │  nav, transparent → shell-2 on scroll
+│ ◆ Karkinos            Features  Speed  Extensions  Download   [GitHub]     │  nav, transparent → shell-2 on scroll (mobile menu <768px)
 │                                                                           │
-│ KARKINOS ← huge wordmark, faceted cut     ┌─ tide frame, one chamfer ───┐ │
-│ A text editor with a hard shell.          │ fn main() {   ← written     │ │
-│ Native Rust. Starts in under 50 ms.       │   ...           by the nib  │ │
-│ [Download for Windows] [Linux] [Build]    └─────────────────────────────┘ │
-│ cargo install --git …  [Copy]                                             │
-└──────────────── angled bottom edge (12°) ─────────────────────────────────┘
+│ KARKINOS  ← full-width monumental wordmark (64–168px), 12° facet cut      │
+│ A text editor with a hard shell.          ┌─ tide frame, one chamfer ───┐ │
+│ Native Rust. Starts in under 50 ms.       │ fn main() {   ← written     │ │
+│ [Download for Windows] [Linux] [Build]    │   ...           by the nib  │ │
+│ cargo install --git …  [Copy]             └─────────────────────────────┘ │
+└──────────────── angled bottom edge (capped 28–72px) ──────────────────────┘
 ┌ paper: nib ───────────────────────────────────────────────────────────────┐
 │ What it does                                                              │
-│ ── Cargo, LSP, DAP built in        (text column)   [screenshot tabs]      │  features as a two-column "spec sheet",
-│ ── Inlay hints and code actions                                           │  not a grid of identical cards
+│ ── Cargo, LSP, DAP built in        (text column)   [screenshot tabs]      │  8 non-extension features as a two-column "spec sheet",
+│ ── Carapace look & 39 languages                                           │  not a grid of identical cards (no decorative emojis)
 │ ...                                                                       │
 └───────────────────────────────────────────────────────────────────────────┘
 ┌ dark: shell ── Speed ─────────────────────────────────────────────────────┐
@@ -91,34 +94,35 @@ Rules:
 │ Open VSX marketplace · color themes · "Works in Karkinos" badges (true)   │
 │ Engine status: phase 2 of 3 (honest, no claims that Prettier runs yet)    │
 └───────────────────────────────────────────────────────────────────────────┘
-┌ dark ── Download ── three install steps (a real sequence, numbered) ──────┐
-└ footer: small ring mark, license, links ──────────────────────────────────┘
+┌ dark ── Download ── 3 chamfered cards (Win / Linux+AUR / Build 1-2-3) ────┐
+│ Update Karkinos: two unnumbered options (Cargo --force | In-app updater)  │
+└ footer: small ring mark, BSL-1.1 license, project & community links ──────┘
 ```
 
 Sections, keeping all current real content (`docs/index.html`):
-1. **Nav.** The new mark (S7) plus the text links. The active item is underlined with the three-line nib motif. A sticky bar becomes `--shell-2` with a 1 px `--carapace` bottom edge after scrolling 24 px.
-2. **Hero** (dark). Wordmark, one-line promise, three download buttons and the `cargo install` copy box (keep the `copyCargoCommand` behavior).
-   - The right column is an editor mockup in the app's colors. It is built in HTML and CSS, not an image, so it stays sharp and themable.
-   - The primary button is `--carapace` fill with `--nib` text; hover lights it to `--ember`. The secondary buttons are outlined `--nib` at 40%.
+1. **Nav.** The new mark (S7) plus the text links (`#features`, `#benchmarks`, `#extensions`, `#downloads`, GitHub). The active item is underlined with the three-line nib motif. A sticky bar becomes `--shell-2` with a 1 px `--carapace` bottom edge after scrolling 24 px. Below 768 px, collapse the links behind an accessible menu toggle button (`aria-expanded`, `aria-controls`) so the header never overflows at 360 px.
+2. **Hero** (dark). Full-width monumental `h1` wordmark "Karkinos" at top, followed by an asymmetric two-column layout: left column holds the one-line promise, subline, three download/build buttons, and the `cargo install` copy box (keep the `copyCargoCommand` behavior).
+   - The right column is an editor mockup in the app's Tidepool colors (`--tide` frame + `--tide-plate` canvas). It is built in HTML and CSS, not an image, so it stays sharp and themable.
+   - The primary button is `--carapace` fill with `--nib` text (`4.71:1`); hover shifts fill to `--ember` and text to `--shell` (`6.08:1`). The secondary buttons are outlined `--nib` at 40%.
    - Copy: headline "Karkinos"; promise "A text editor with a hard shell." The subline must use the real numbers from the benchmarks section, no new claims.
-3. **What it does** (paper). The 8 current features become a two-column spec sheet.
+3. **What it does** (paper, `#features`). `docs/index.html` currently lists 9 features (including v0.3.0's *Carapace look & 39 languages*): *Open VSX Extension Marketplace* moves to **Extensions** (S5.5), and the remaining **8** features become a two-column spec sheet.
    - The left column is the feature title, and the right column holds one or two sentences. Rows are separated by `--paper-line` hairlines.
-   - Each title is preceded by a short three-line nib glyph. Use a glyph, not a number, because features are not a sequence.
-   - Beside it sits the existing screenshot switcher (`switchScreenshot`, 5 SVGs) in a `--tide` frame with one chamfered corner.
-4. **Speed** (dark). Keep the benchmark table and its numbers exactly as today.
+   - Each title is preceded by a short three-line nib glyph. Use a glyph, not a number, because features are not a sequence. Remove decorative emojis from titles, showcase tabs, and cards.
+   - Beside it sits the existing screenshot switcher (`#showcase`, `switchScreenshot`, 5 SVGs) in a `--tide` frame with one chamfered corner.
+4. **Speed** (dark, `#benchmarks`). Keep the benchmark table and all 11 rows/numbers (including `BSL-1.1 Open Source`) exactly as today.
    - Restyle: no zebra stripes and no vertical borders. Rows have `--shell-2` hairlines.
    - The Karkinos column gets an `--ember` 3 px rail on its left edge, and its values are in `--nib` 600.
    - On mobile the table becomes stacked rows with the metric as the row title.
-5. **Extensions** (paper). The marketplace, color themes from VS Code extensions, and "Works in Karkinos" compatibility before download.
+5. **Extensions** (paper, `#extensions`). The Open VSX marketplace, color themes from VS Code extensions (One Dark Pro, Catppuccin, Night Owl…), and "Works in Karkinos" compatibility before download.
    - One honest status line about the extension engine: "Running VS Code extensions is in progress: the engine runs extension JavaScript today; editor features come next."
-6. **Download** (dark).
-   - Windows `.zip`, Linux `.tar.gz` and build from source, as three cards with one chamfered corner each. These are the only "cards" on the page.
-   - The update instructions follow as numbered steps; they are a real sequence.
-7. **Footer** (shell). Small ring mark, MIT/license line, GitHub link and release link.
+6. **Download** (dark, `#downloads`).
+   - Windows `.zip`, Linux `.tar.gz` (also noting Arch Linux AUR: `yay -S karkinos-bin` / `paru -S karkinos-bin` per `README.md`), and Build from source, as three cards with one chamfered corner each. These are the only "cards" on the page. Only Build from source uses a numbered sequence (`1. Clone → 2. Build → 3. Run`), because it is a true step-by-step sequence.
+   - The update instructions follow as two unnumbered alternatives (Cargo `cargo install --git … --force` with `copyCommand` button, and self-updating portable downloads from v0.2.85+ via the title-bar button) — unnumbered because they are choices, not sequential steps.
+7. **Footer** (shell). Small ring mark, **BSL-1.1** (Business Source License 1.1) line — never MIT — plus all existing Project and Community links (`Source Code`, `GitHub Releases`, `BSL-1.1 License`, `Issue Tracker`, `Pull Requests`, `Open VSX Registry`).
 
 Section edges:
-- The bottom edge of each dark band is cut at 12° with `clip-path`, alternating direction. That is the facet device; it is the only decoration.
-- The angle tops out at 6 vw tall, so it never eats content on mobile.
+- The bottom edge of each dark band is cut diagonally with `clip-path`, alternating direction. That is the facet device; it is the only decoration.
+- Cap the cut height with `--facet-cut: clamp(28px, 4.5vw, 72px)` (a literal 12° angle at 1440 px would consume ~306 px) and pair it with matching bottom padding and background continuity so there is never a hairline seam gap or clipped content on mobile.
 
 ### S6 — Motion (one orchestrated moment)
 - **On load, once**, the nib writes. Three ink lines draw left to right in the hero mockup (stroke-dashoffset, 900 ms total, staggered 120 ms). They then resolve into the first three lines of highlighted Rust code: the text fades in while the line strokes fade out.
@@ -157,14 +161,14 @@ Today's mark is a detailed raster painting. It loses its shape below 48 px, and 
   - total transfer for the first view under 400 KB, fonts included (subset Geist to Latin);
   - LCP under 1.5 s on a throttled "Fast 3G" Lighthouse run.
 - Accessibility:
-  - landmarks;
+  - landmarks (`<header>`, `<nav>`, `<main>`, `<footer>`, skip link);
   - one `h1`;
-  - visible focus (a 2 px `--ember` ring with a 2 px offset) on every interactive element;
-  - working keyboard support in the screenshot tabs (arrow keys, `aria-selected`);
+  - visible focus (a 2 px `var(--focus-ring)` ring with a 2 px offset: `--ember` on dark bands, `--carapace` on paper bands) on every interactive element;
+  - working keyboard support in the screenshot tabs (arrow keys, Home/End, `role="tablist"`, `role="tab"`, `aria-selected`);
   - `alt` text on every image;
   - every contrast as in S3.
 - Responsive at 360, 768, 1024 and 1440 px. No horizontal scroll.
-- Keep every existing link URL, the `copyCargoCommand` and `switchScreenshot` behavior, and the update instructions text, but restyle them.
+- Keep every existing link URL, the `copyCargoCommand`, `copyCommand`, and `switchScreenshot` behavior, and the update instructions text, but restyle them (remove the hardcoded `#3fb950` inline color and `'Copied! ✓'` from `main.js`; use a CSS state class and `"Copied"`).
 - Copy: sentence case, plain verbs, and no claim that isn't true today. The extension engine status must stay honest, as in S5.5.
 
 ### S9 — QA (the last task; it closes the feature)
@@ -196,3 +200,28 @@ Rules for the writers:
   - **First instinct:** "near-black + logo red" (default 2), revised to a tinted base plus cream paper bands plus Tidepool teal.
   - **Second instinct:** "feature card grid" (default 4), replaced by a spec-sheet list.
   - **Kept on purpose:** a single typeface (Geist), because it is the app's own UI font and the website then matches the product.
+- **L4 (2026-11-30, pre-implementation design & WCAG 2.1 AA audit):**
+  - **Measured contrasts (WCAG 2.1 AA):**
+    - `--nib` on `--shell`: `14.64:1` (PASS ≥ 12:1) · `--nib` on `--shell-2`: `13.77:1` (PASS)
+    - `--nib` @ 72% on `--shell`: `7.84:1` (PASS) · on `--shell-2`: `7.58:1` (PASS)
+    - `--paper-ink` on `--nib`: `13.10:1` (PASS ≥ 12:1) · `--paper-ink` @ 72% on `--nib`: `6.03:1` (PASS)
+    - `--ember` on `--shell`: `6.08:1` (PASS) · on `--shell-2`: `5.72:1` (PASS)
+    - `--nib` on `--carapace` (primary button): `4.71:1` (PASS)
+    - `--shell` on `--ember` (primary button hover, fixed from `--nib` on `--ember` which failed at `2.41:1`): `6.08:1` (PASS)
+    - `--carapace` on `--nib` (links and `--focus-ring` on paper bands, fixed from `--ember` which failed at `2.41:1`): `4.71:1` (PASS)
+    - Tidepool code on `--tide-plate` (`#09212B`): text `15.34:1`, keyword `9.44:1`, type `10.29:1`, string `12.22:1`, number `7.28:1`, comment `5.20:1` (all PASS; up from `4.20:1` comment on `#12333C`).
+  - **Spec refinements applied:** fixed footer license (`MIT` → `BSL-1.1`), accounted for all 9 current features (8 in *What it does* + *Open VSX* in *Extensions*), added Arch Linux AUR (`karkinos-bin`) to the Linux download card, removed non-sequential numbering on update alternatives (kept numbering only on Build from source), moved the monumental 64–168 px wordmark to full width above the hero columns, capped angled section cuts to `clamp(28px, 4.5vw, 72px)`, added mobile nav toggle (`< 768 px`), removed decorative emojis, and preserved `copyCommand` without hardcoded `#3fb950`.
+- **L5 (2026-11-30, delegated implementation via OpenCode `opencode-go/deepseek-v4.1-flash` + T5 QA):**
+  - **Delegated tasks completed:** T1 (fonts + tokens/base CSS), T2 (vector brand suite + favicons + OG image + `<head>`), T3 (nav + hero + Tidepool mockup + load motion + `main.js`), T4 (`#features`, `#benchmarks`, `#extensions`, `#downloads`, `<footer>`), T5 (CSS specificity fix on `.primary-nav a.nav-github`, sticky `.showcase` ≥ 900 px, clean horizontal scroll on `.build-steps code`).
+  - **Measured asset budgets (S8):**
+    - `docs/js/main.js`: `5,970 B` (< 6 KB, `node --check` PASS)
+    - `docs/css/style.css`: `27,792 B` (< 30 KB, `csstree-validator` PASS)
+    - `docs/index.html`: `23,572 B` (`html-validate` PASS)
+    - `docs/assets/fonts/`: `124,272 B` (5 Latin `.woff2` files: Geist 400/600/800 + Geist Mono 400/700, all `wOF2` verified)
+    - `docs/assets/brand/`: `mark.svg` `2,344 B`, `mark-small.svg` `886 B`, `mark-mono.svg` `1,440 B` (all < 6 KB, 0 gradients, ≤ 4 fills), `favicon.ico` `6,123 B` (16/32/48 px), `apple-touch-icon.png` `9,968 B` (180×180), `og-image.png` `57,354 B` (1200×630)
+    - First-view total transfer (Playwright network log): `181,860 B` (`177.6 KiB`, < 400 KB), `0` external requests, `0` console/HTTP errors.
+  - **Measured QA checks (S9):**
+    - Screenshots inspected at `360`, `768`, `1024`, and `1440 px` (full page, hero, mobile nav open, and old-vs-new logo comparison sheet at 16/32/48/180 px on `--shell` and `--nib`). Zero horizontal overflow (`scrollWidth == clientWidth`) at all 4 widths.
+    - Interactive checks passed: sticky nav `.is-scrolled` after 24 px scroll; mobile nav open + `Escape` close; showcase keyboard navigation (`ArrowRight`, `End`) updating focus, `aria-selected`, and `#showcase-img`; both copy buttons switching to `"Copied"` + `.is-copied`.
+    - Reduced motion (`prefers-reduced-motion: reduce`): `.editor-ink` hidden (`display: none`), `.line-1..3` immediately visible (`opacity: 1`, `animation-name: none`).
+    - Fast 3G mobile throttling (Playwright CDP, 412×823, 1.6 Mbps / 150 ms RTT): FCP `652 ms`, LCP `652 ms` (< 1.5 s), CLS `0.039`; 0 missing `alt`, 0 empty links/buttons, intact heading hierarchy and landmarks. (Note: standalone `lighthouse@12` CLI hit `PROTOCOL_TIMEOUT` against WSL2 Chromium 159 / Node 20.6.1, so run Lighthouse once in desktop Chrome DevTools or CI before merging PR if a formal HTML Lighthouse attachment is required.)
