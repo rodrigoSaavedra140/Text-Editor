@@ -1435,6 +1435,7 @@ name = "karkinos-core"
 version = "0.2.85"
 dependencies = [
  "libc",
+ "miniz_oxide 0.8.9",
  "portable-pty",
  "regex",
  "ropey",

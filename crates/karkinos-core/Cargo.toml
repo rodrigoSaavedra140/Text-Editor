@@ -18,6 +18,7 @@ regex = "1"
 # S5 (verificación de integridad del release): SHA-256 del binario
 # descargado contra `SHA256SUMS`.
 sha2 = "0.10"
+miniz_oxide = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
