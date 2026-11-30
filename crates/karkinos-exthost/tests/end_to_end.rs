@@ -90,7 +90,14 @@ fn host_exits_zero_on_eof_and_stdout_has_only_frames() {
         .spawn()
         .unwrap();
     let mut input = Vec::new();
-    write_frame(&mut input, &Message::Request { id: 1, body: hello() }).unwrap();
+    write_frame(
+        &mut input,
+        &Message::Request {
+            id: 1,
+            body: hello(),
+        },
+    )
+    .unwrap();
     write_frame(
         &mut input,
         &Message::Request {
@@ -173,4 +180,166 @@ fn host_ready_time_is_reported() {
     );
     // Holgura para CI lenta; el presupuesto real se informa arriba.
     assert!(percentile(&samples, 0.5) < Duration::from_millis(500));
+}
+
+// ---------------------------------------------------------------------------
+// S5: runtime de JavaScript a través del binario real
+// ---------------------------------------------------------------------------
+
+mod common;
+
+use common::{cache_extension, fixture, TempDir};
+use karkinos_core::exthost_client::protocol::log_level;
+use karkinos_core::exthost_client::NOTIFICATION_ID;
+
+/// Como [`wait_for`], pero conserva las notificaciones recibidas antes.
+fn wait_collecting(client: &mut ExtensionHostClient, id: u32) -> (Body, Vec<Body>) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut notifications = Vec::new();
+    loop {
+        for (got, body) in client.poll() {
+            if got == NOTIFICATION_ID {
+                notifications.push(body);
+            } else if got == id {
+                return (body, notifications);
+            }
+        }
+        assert!(Instant::now() < deadline, "no response to request {id}");
+        std::thread::sleep(Duration::from_micros(50));
+    }
+}
+
+fn load(id: &str, dir: &str, cache_dir: &str) -> Body {
+    Body::LoadExtension {
+        id: id.into(),
+        dir: dir.into(),
+        main: "extension.js".into(),
+        cache_dir: cache_dir.into(),
+    }
+}
+
+fn started() -> ExtensionHostClient {
+    let mut client = ExtensionHostClient::spawn(HOST).unwrap();
+    let id = client.request(hello());
+    assert!(matches!(wait_for(&mut client, id), Body::HelloOk { .. }));
+    client
+}
+
+// S5: `console.log` dentro del host llega al editor como notificación `Log`,
+// y `Activate` responde `Activated`.
+#[test]
+fn console_log_arrives_as_log_notification_through_the_process() {
+    let mut client = started();
+    let id = client.request(load("e2e.console", &fixture("console"), ""));
+    let (reply, logs) = wait_collecting(&mut client, id);
+    assert_eq!(
+        reply,
+        Body::ExtensionLoaded {
+            id: "e2e.console".into()
+        }
+    );
+    assert_eq!(logs.len(), 4, "{logs:?}");
+    assert_eq!(
+        logs[0],
+        Body::Log {
+            level: log_level::LOG,
+            message: "hello 42 { a: 1 } [ 1, 'x' ]".into()
+        }
+    );
+    let id = client.request(Body::Activate {
+        id: "e2e.console".into(),
+    });
+    let (reply, logs) = wait_collecting(&mut client, id);
+    assert!(matches!(reply, Body::Activated { .. }), "{reply:?}");
+    assert_eq!(
+        logs,
+        vec![Body::Log {
+            level: log_level::LOG,
+            message: "activated ok 7".into()
+        }]
+    );
+    assert!(matches!(
+        client.shutdown().unwrap(),
+        ShutdownStatus::Exited(s) if s.success()
+    ));
+}
+
+// S5: el watchdog detiene un bucle infinito con TIMEOUT y el proceso sigue
+// respondiendo `Ping`.
+#[test]
+fn watchdog_timeout_then_host_keeps_answering_ping() {
+    let mut client = started();
+    let id = client.request(load("e2e.loop", &fixture("loop"), ""));
+    assert_eq!(
+        wait_for(&mut client, id),
+        Body::ExtensionLoaded {
+            id: "e2e.loop".into()
+        }
+    );
+    let id = client.request(Body::Activate {
+        id: "e2e.loop".into(),
+    });
+    match wait_collecting(&mut client, id).0 {
+        Body::Error { code, .. } => assert_eq!(code, error_code::TIMEOUT),
+        other => panic!("expected TIMEOUT, got {other:?}"),
+    }
+    assert!(client.is_running());
+    let id = client.request(Body::Ping { nonce: 77 });
+    assert_eq!(wait_for(&mut client, id), Body::Pong { nonce: 77 });
+    assert!(matches!(
+        client.shutdown().unwrap(),
+        ShutdownStatus::Exited(s) if s.success()
+    ));
+}
+
+/// Un proceso nuevo: carga y activa; devuelve (carga, `Activated.millis`, total).
+fn activation_in_fresh_host(ext: &str, cache_dir: &str) -> (Duration, u32, Duration) {
+    let mut client = started();
+    let start = Instant::now();
+    let id = client.request(load("e2e.cache", ext, cache_dir));
+    let (reply, _) = wait_collecting(&mut client, id);
+    let loaded = start.elapsed();
+    assert_eq!(
+        reply,
+        Body::ExtensionLoaded {
+            id: "e2e.cache".into()
+        }
+    );
+    let id = client.request(Body::Activate {
+        id: "e2e.cache".into(),
+    });
+    let (reply, logs) = wait_collecting(&mut client, id);
+    let total = start.elapsed();
+    let Body::Activated { millis, .. } = reply else {
+        panic!("expected Activated, got {reply:?}");
+    };
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    client.shutdown().unwrap();
+    (loaded, millis, total)
+}
+
+// S5: informa los tiempos de activación con y sin caché de bytecode
+// (presupuesto ADR con caché < 50 ms; se exige solo que la caché gane).
+#[test]
+fn activation_times_with_and_without_bytecode_cache_are_reported() {
+    let tmp = TempDir::new("e2e-cache");
+    let ext = cache_extension(&tmp);
+    let cache = TempDir::new("e2e-cache-dir");
+    let cold = activation_in_fresh_host(&ext, &cache.str());
+    let mut none = Vec::new();
+    let mut warm = Vec::new();
+    for _ in 0..3 {
+        none.push(activation_in_fresh_host(&ext, ""));
+        warm.push(activation_in_fresh_host(&ext, &cache.str()));
+    }
+    none.sort();
+    warm.sort();
+    let show = |(load, millis, total): (Duration, u32, Duration)| {
+        format!("load {load:?} + activate {millis} ms = {total:?}")
+    };
+    println!("exthost activation, 2.3 MiB extension, fresh process each run (median of 3):");
+    println!("  no cache:   {}", show(none[1]));
+    println!("  cold cache: {}", show(cold));
+    println!("  warm cache: {}", show(warm[1]));
+    assert!(warm[1].2 < none[1].2, "warm {warm:?} vs none {none:?}");
 }

@@ -8,6 +8,20 @@ fn request(id: u32, body: Body) -> Message {
     Message::Request { id, body }
 }
 
+/// `handle` con un solo mensaje de salida como mucho (fase 1: sin `Log`).
+trait HandleOne {
+    fn handle_one(&mut self, msg: Message) -> Option<Message>;
+}
+
+impl HandleOne for Host {
+    fn handle_one(&mut self, msg: Message) -> Option<Message> {
+        let mut out = Vec::new();
+        self.handle(msg, &mut out);
+        assert!(out.len() <= 1, "{out:?}");
+        out.pop()
+    }
+}
+
 fn frames(msgs: &[Message]) -> Vec<u8> {
     let mut out = Vec::new();
     for m in msgs {
@@ -29,7 +43,7 @@ fn read_all(bytes: Vec<u8>) -> Vec<Message> {
 #[test]
 fn hello_with_current_version_returns_hello_ok_with_pid() {
     let mut host = Host::new(1234);
-    let reply = host.handle(request(
+    let reply = host.handle_one(request(
         1,
         Body::Hello {
             protocol_version: PROTOCOL_VERSION,
@@ -53,7 +67,7 @@ fn hello_with_current_version_returns_hello_ok_with_pid() {
 #[test]
 fn hello_with_unknown_version_returns_error() {
     let mut host = Host::new(1);
-    let reply = host.handle(request(
+    let reply = host.handle_one(request(
         2,
         Body::Hello {
             protocol_version: PROTOCOL_VERSION + 1,
@@ -66,7 +80,10 @@ fn hello_with_unknown_version_returns_error() {
             body: Body::Error { code, message },
         }) => {
             assert_eq!(code, error_code::UNSUPPORTED_PROTOCOL_VERSION);
-            assert!(message.contains(&(PROTOCOL_VERSION + 1).to_string()), "{message}");
+            assert!(
+                message.contains(&(PROTOCOL_VERSION + 1).to_string()),
+                "{message}"
+            );
         }
         other => panic!("unexpected reply {other:?}"),
     }
@@ -78,10 +95,17 @@ fn hello_with_unknown_version_returns_error() {
 fn ping_returns_pong_with_same_nonce() {
     let mut host = Host::new(1);
     assert_eq!(
-        host.handle(request(3, Body::Ping { nonce: u64::MAX - 1 })),
+        host.handle_one(request(
+            3,
+            Body::Ping {
+                nonce: u64::MAX - 1
+            }
+        )),
         Some(Message::Response {
             id: 3,
-            body: Body::Pong { nonce: u64::MAX - 1 }
+            body: Body::Pong {
+                nonce: u64::MAX - 1
+            }
         })
     );
 }
@@ -91,7 +115,7 @@ fn ping_returns_pong_with_same_nonce() {
 fn shutdown_returns_shutdown_ok_and_requests_exit() {
     let mut host = Host::new(1);
     assert_eq!(
-        host.handle(request(4, Body::Shutdown)),
+        host.handle_one(request(4, Body::Shutdown)),
         Some(Message::Response {
             id: 4,
             body: Body::ShutdownOk
@@ -116,7 +140,7 @@ fn request_with_reply_body_returns_unexpected_request_error() {
             message: String::new(),
         },
     ] {
-        match host.handle(request(5, body)) {
+        match host.handle_one(request(5, body)) {
             Some(Message::Response {
                 id: 5,
                 body: Body::Error { code, .. },
@@ -132,13 +156,13 @@ fn request_with_reply_body_returns_unexpected_request_error() {
 fn responses_and_notifications_are_ignored() {
     let mut host = Host::new(1);
     assert_eq!(
-        host.handle(Message::Notification {
+        host.handle_one(Message::Notification {
             body: Body::Ping { nonce: 1 }
         }),
         None
     );
     assert_eq!(
-        host.handle(Message::Response {
+        host.handle_one(Message::Response {
             id: 1,
             body: Body::Shutdown
         }),

@@ -30,6 +30,25 @@ pub mod error_code {
     pub const UNSUPPORTED_PROTOCOL_VERSION: u32 = 1;
     /// El host recibió un request cuyo cuerpo no es una petición válida.
     pub const UNEXPECTED_REQUEST: u32 = 2;
+    /// Una macrotarea de JavaScript superó su presupuesto de tiempo (2 s) y el
+    /// watchdog la detuvo.
+    pub const TIMEOUT: u32 = 3;
+    /// `LoadExtension` falló: ruta inválida, `require` fuera del directorio de
+    /// la extensión, error de sintaxis o excepción al evaluar el módulo.
+    pub const LOAD_FAILED: u32 = 4;
+    /// `activate(context)` lanzó una excepción, su promesa fue rechazada o
+    /// nunca se resolvió.
+    pub const ACTIVATION_FAILED: u32 = 5;
+    /// `Activate` nombra una extensión que no se cargó.
+    pub const UNKNOWN_EXTENSION: u32 = 6;
+}
+
+/// Niveles de `Body::Log` (uno por método de `console`).
+pub mod log_level {
+    pub const LOG: u8 = 0;
+    pub const INFO: u8 = 1;
+    pub const WARN: u8 = 2;
+    pub const ERROR: u8 = 3;
 }
 
 const MSG_REQUEST: u8 = 1;
@@ -43,21 +62,66 @@ const BODY_PONG: u8 = 4;
 const BODY_SHUTDOWN: u8 = 5;
 const BODY_SHUTDOWN_OK: u8 = 6;
 const BODY_ERROR: u8 = 7;
+// Fase 2 (runtime de JavaScript). Los tags anteriores no cambian.
+const BODY_LOAD_EXTENSION: u8 = 8;
+const BODY_EXTENSION_LOADED: u8 = 9;
+const BODY_ACTIVATE: u8 = 10;
+const BODY_ACTIVATED: u8 = 11;
+const BODY_LOG: u8 = 12;
 
 /// Primera reserva al leer un payload grande; luego crece de forma geométrica
 /// a medida que llegan bytes, sin superar nunca la longitud declarada.
 const READ_CHUNK: usize = 64 * 1024;
 
-/// Contenido de un mensaje (fase 1).
+/// Contenido de un mensaje.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Body {
-    Hello { protocol_version: u32, client: String },
-    HelloOk { protocol_version: u32, host_pid: u32 },
-    Ping { nonce: u64 },
-    Pong { nonce: u64 },
+    Hello {
+        protocol_version: u32,
+        client: String,
+    },
+    HelloOk {
+        protocol_version: u32,
+        host_pid: u32,
+    },
+    Ping {
+        nonce: u64,
+    },
+    Pong {
+        nonce: u64,
+    },
     Shutdown,
     ShutdownOk,
-    Error { code: u32, message: String },
+    Error {
+        code: u32,
+        message: String,
+    },
+    /// Carga (evalúa) el módulo principal de una extensión. `dir` es su
+    /// directorio desempaquetado, `main` la ruta del módulo relativa a `dir` y
+    /// `cache_dir` el directorio de bytecode (vacío: sin caché).
+    LoadExtension {
+        id: String,
+        dir: String,
+        main: String,
+        cache_dir: String,
+    },
+    ExtensionLoaded {
+        id: String,
+    },
+    /// Llama a `activate(context)` del módulo principal ya cargado.
+    Activate {
+        id: String,
+    },
+    /// `millis` es la duración de la activación, microtareas incluidas.
+    Activated {
+        id: String,
+        millis: u32,
+    },
+    /// Notificación del host con la salida de `console` (ver [`log_level`]).
+    Log {
+        level: u8,
+        message: String,
+    },
 }
 
 /// Un mensaje del protocolo.
@@ -104,7 +168,10 @@ impl fmt::Display for ProtocolError {
             ProtocolError::Io(e) => write!(f, "I/O error: {e}"),
             ProtocolError::Truncated => f.write_str("stream ended in the middle of a frame"),
             ProtocolError::FrameTooLarge(n) => {
-                write!(f, "frame of {n} bytes exceeds the {MAX_FRAME_LEN}-byte limit")
+                write!(
+                    f,
+                    "frame of {n} bytes exceeds the {MAX_FRAME_LEN}-byte limit"
+                )
             }
             ProtocolError::PayloadTooShort => f.write_str("payload ends before its fields"),
             ProtocolError::UnknownMessageTag(t) => write!(f, "unknown message tag {t}"),
@@ -150,6 +217,15 @@ fn body_fields_len(body: &Body) -> usize {
         Body::Ping { .. } | Body::Pong { .. } => 8,
         Body::Shutdown | Body::ShutdownOk => 0,
         Body::Error { message, .. } => 4 + 4 + message.len(),
+        Body::LoadExtension {
+            id,
+            dir,
+            main,
+            cache_dir,
+        } => 4 * 4 + id.len() + dir.len() + main.len() + cache_dir.len(),
+        Body::ExtensionLoaded { id } | Body::Activate { id } => 4 + id.len(),
+        Body::Activated { id, .. } => 4 + id.len() + 4,
+        Body::Log { message, .. } => 1 + 4 + message.len(),
     }
 }
 
@@ -232,6 +308,35 @@ fn encode_to(msg: &Message, w: &mut impl Write) -> io::Result<()> {
             w.write_all(&code.to_le_bytes())?;
             write_str(w, message)
         }
+        Body::LoadExtension {
+            id,
+            dir,
+            main,
+            cache_dir,
+        } => {
+            w.write_all(&[BODY_LOAD_EXTENSION])?;
+            write_str(w, id)?;
+            write_str(w, dir)?;
+            write_str(w, main)?;
+            write_str(w, cache_dir)
+        }
+        Body::ExtensionLoaded { id } => {
+            w.write_all(&[BODY_EXTENSION_LOADED])?;
+            write_str(w, id)
+        }
+        Body::Activate { id } => {
+            w.write_all(&[BODY_ACTIVATE])?;
+            write_str(w, id)
+        }
+        Body::Activated { id, millis } => {
+            w.write_all(&[BODY_ACTIVATED])?;
+            write_str(w, id)?;
+            w.write_all(&millis.to_le_bytes())
+        }
+        Body::Log { level, message } => {
+            w.write_all(&[BODY_LOG, *level])?;
+            write_str(w, message)
+        }
     }
 }
 
@@ -290,6 +395,22 @@ fn decode_body(c: &mut SliceCursor<'_>) -> Result<Body, ProtocolError> {
         BODY_SHUTDOWN_OK => Body::ShutdownOk,
         BODY_ERROR => Body::Error {
             code: c.u32()?,
+            message: c.string()?,
+        },
+        BODY_LOAD_EXTENSION => Body::LoadExtension {
+            id: c.string()?,
+            dir: c.string()?,
+            main: c.string()?,
+            cache_dir: c.string()?,
+        },
+        BODY_EXTENSION_LOADED => Body::ExtensionLoaded { id: c.string()? },
+        BODY_ACTIVATE => Body::Activate { id: c.string()? },
+        BODY_ACTIVATED => Body::Activated {
+            id: c.string()?,
+            millis: c.u32()?,
+        },
+        BODY_LOG => Body::Log {
+            level: c.u8()?,
             message: c.string()?,
         },
         tag => return Err(ProtocolError::UnknownBodyTag(tag)),

@@ -23,6 +23,36 @@ fn every_message() -> Vec<Message> {
             code: error_code::UNSUPPORTED_PROTOCOL_VERSION,
             message: "versión no soportada".to_string(),
         },
+        Body::LoadExtension {
+            id: "acme.formatter".to_string(),
+            dir: "/home/ñ/.karkinos/extensions/acme.formatter-1.0.0".to_string(),
+            main: "./out/extension.js".to_string(),
+            cache_dir: "/home/ñ/.cache/karkinos/bytecode".to_string(),
+        },
+        Body::LoadExtension {
+            id: String::new(),
+            dir: String::new(),
+            main: String::new(),
+            cache_dir: String::new(),
+        },
+        Body::ExtensionLoaded {
+            id: "acme.formatter".to_string(),
+        },
+        Body::Activate {
+            id: "acme.formatter".to_string(),
+        },
+        Body::Activated {
+            id: "acme.formatter".to_string(),
+            millis: u32::MAX,
+        },
+        Body::Log {
+            level: log_level::ERROR,
+            message: "falló — ñ".to_string(),
+        },
+        Body::Log {
+            level: u8::MAX,
+            message: String::new(),
+        },
     ];
     let mut out = Vec::new();
     for body in bodies {
@@ -89,7 +119,10 @@ fn truncated_frames_return_err() {
     });
     for cut in 1..frame.len() {
         let err = read_frame(&mut Cursor::new(&frame[..cut])).unwrap_err();
-        assert!(matches!(err, ProtocolError::Truncated), "cut {cut}: {err:?}");
+        assert!(
+            matches!(err, ProtocolError::Truncated),
+            "cut {cut}: {err:?}"
+        );
     }
     // Payload truncado decodificado directamente.
     let payload = &frame[4..];
@@ -284,4 +317,44 @@ fn large_frame_reads_fully_without_overallocating() {
     let got = read_frame_into(&mut Cursor::new(&frame), &mut buf).unwrap();
     assert_eq!(got, Some(msg));
     assert!(buf.capacity() <= frame.len() - 4, "cap {}", buf.capacity());
+}
+
+// S5: los tags de los cuerpos de la fase 1 no cambian y los nuevos tienen los
+// suyos propios.
+#[test]
+fn phase_one_tags_are_stable_and_phase_two_tags_are_new() {
+    let tag_of = |body: Body| {
+        let mut payload = Vec::new();
+        encode_payload(&Message::Notification { body }, &mut payload).unwrap();
+        payload[1]
+    };
+    assert_eq!(tag_of(Body::Ping { nonce: 0 }), 3);
+    assert_eq!(tag_of(Body::Shutdown), 5);
+    assert_eq!(
+        tag_of(Body::Error {
+            code: 0,
+            message: String::new()
+        }),
+        7
+    );
+    let s = String::new;
+    assert_eq!(
+        tag_of(Body::LoadExtension {
+            id: s(),
+            dir: s(),
+            main: s(),
+            cache_dir: s()
+        }),
+        8
+    );
+    assert_eq!(tag_of(Body::ExtensionLoaded { id: s() }), 9);
+    assert_eq!(tag_of(Body::Activate { id: s() }), 10);
+    assert_eq!(tag_of(Body::Activated { id: s(), millis: 0 }), 11);
+    assert_eq!(
+        tag_of(Body::Log {
+            level: 0,
+            message: s()
+        }),
+        12
+    );
 }
