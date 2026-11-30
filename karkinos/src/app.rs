@@ -202,7 +202,8 @@ pub struct EditorApp {
     // S9 (Roadmap v0.2.72): estado y operaciones de Open VSX / `.vsix`.
     pub extensions: crate::extensions_service::ExtensionsService,
     // Paquetes `.vsix` instalados y los temas de color que aportan. Se lee
-    // al arrancar, tras una descarga o un borrado, nunca por frame.
+    // al arrancar, tras una descarga o un borrado y al abrir Installed,
+    // nunca por frame.
     pub extension_catalog: crate::extension_themes::ExtensionCatalog,
     // S1 (auto-actualización): chequeo del último release publicado y
     // estado del botón de update de la barra de título.
@@ -1227,8 +1228,9 @@ impl EditorApp {
     }
 
     /// Al arrancar: vuelve a activar el tema de extensión guardado, sin
-    /// mensaje si está instalado. Si el paquete ya no está, queda el tema
-    /// propio guardado y la barra de estado lo avisa.
+    /// mensaje si está instalado. Si el paquete ya no está, queda el tema de
+    /// `editor_theme` (que, mientras había un tema de extensión activo, se
+    /// guardó como el tema por defecto) y la barra de estado lo avisa.
     pub fn restore_extension_theme(&mut self, key: &str) {
         if key.is_empty() {
             return;
@@ -1254,7 +1256,8 @@ impl EditorApp {
     }
 
     /// Relee la carpeta de extensiones. Si el tema activo venía de un
-    /// paquete que ya no está, vuelve al tema por defecto y lo avisa.
+    /// paquete que ya no está, o su archivo ya no se puede leer (una versión
+    /// nueva lo trae roto), vuelve al tema por defecto y lo avisa.
     pub fn reload_extension_catalog(&mut self) {
         let active_label = self
             .extension_catalog
@@ -1262,19 +1265,27 @@ impl EditorApp {
             .map(|t| t.label.clone());
         self.extension_catalog =
             crate::extension_themes::ExtensionCatalog::load(self.extensions.dir());
+        self.applied_theme = None;
+        if !matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_)) {
+            return;
+        }
         // Una versión nueva del mismo tema puede traer otros colores con la
         // misma identidad: se vuelven a aplicar los visuals y se vacía la
         // caché de líneas (su clave es el `ThemeMode`).
-        self.applied_theme = None;
-        if matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_)) {
-            self.editor_state.layout_cache.clear();
-        }
-        if matches!(self.theme_mode, crate::theme::ThemeMode::Extension(_))
-            && self.extension_catalog.theme_by_mode(self.theme_mode).is_none()
-        {
-            self.theme_mode = crate::theme::ThemeMode::default();
-            if let Some(label) = active_label {
-                self.doc.status = format!("Theme {label} was removed with its package");
+        self.editor_state.layout_cache.clear();
+        match self.extension_catalog.theme_by_mode(self.theme_mode) {
+            None => {
+                self.theme_mode = crate::theme::ThemeMode::default();
+                if let Some(label) = active_label {
+                    self.doc.status = format!("Theme {label} was removed with its package");
+                }
+            }
+            Some(theme) => {
+                if let Err(err) = theme.palette() {
+                    let label = theme.label.clone();
+                    self.theme_mode = crate::theme::ThemeMode::default();
+                    self.doc.status = format!("Couldn't read theme {label}: {err}");
+                }
             }
         }
     }

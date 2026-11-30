@@ -92,11 +92,14 @@ pub struct InstalledPackage {
     /// Temas que el manifiesto declara pero cuyo archivo no está en el
     /// paquete (o cuya ruta no es válida).
     pub theme_errors: Vec<String>,
+    /// Versión más nueva del mismo paquete cuyos temas se usan en lugar de
+    /// los de este (`None` si este es el que se usa).
+    pub superseded_by: Option<String>,
 }
 
-/// Paquetes instalados y los temas que aportan, leídos una sola vez (al
-/// arrancar, después de una descarga o de un borrado), nunca por frame.
-/// Solo se leen los manifiestos; cada tema se interpreta al usarlo.
+/// Paquetes instalados y los temas que aportan, leídos al arrancar,
+/// después de una descarga o de un borrado y al abrir Installed, nunca por
+/// frame. Solo se leen los manifiestos; cada tema se interpreta al usarlo.
 #[derive(Debug, Clone, Default)]
 pub struct ExtensionCatalog {
     pub packages: Vec<InstalledPackage>,
@@ -135,7 +138,36 @@ impl ExtensionCatalog {
             }
             catalog.packages.push(package);
         }
+        catalog.mark_superseded_packages();
         catalog
+    }
+
+    /// Un paquete de temas cuyos temas vienen de otra versión instalada del
+    /// mismo paquete guarda esa versión, para decirlo en vez de aparecer
+    /// como no compatible.
+    fn mark_superseded_packages(&mut self) {
+        let has_themes = |catalog: &ExtensionCatalog, file: &str| catalog.themes_in(file).next().is_some();
+        let mut marks = Vec::new();
+        for (index, package) in self.packages.iter().enumerate() {
+            let Ok(manifest) = &package.manifest else { continue };
+            if manifest.themes.is_empty() || has_themes(self, &package.file_name) {
+                continue;
+            }
+            let id = manifest.id();
+            let newer = self.packages.iter().find_map(|other| {
+                let other_manifest = other.manifest.as_ref().ok()?;
+                (other.file_name != package.file_name
+                    && other_manifest.id() == id
+                    && has_themes(self, &other.file_name))
+                .then(|| other_manifest.version.clone())
+            });
+            if let Some(version) = newer {
+                marks.push((index, version));
+            }
+        }
+        for (index, version) in marks {
+            self.packages[index].superseded_by = Some(version);
+        }
     }
 
     /// Tema instalado que corresponde a `mode` (`ThemeMode::Extension`).
@@ -196,7 +228,13 @@ pub fn package_summary(package: &InstalledPackage, usable_themes: usize) -> Stri
         Err(err) => return format!("Couldn't read this package: {err}"),
     };
     let mut summary = match manifest.compatibility() {
-        Compatibility::Themes { partial, .. } => {
+        Compatibility::Themes { partial, count } => {
+            if let Some(newer) = &package.superseded_by {
+                return format!(
+                    "{}. Version {newer} is installed and used instead.",
+                    color_theme_count(count)
+                );
+            }
             let mut line = color_theme_count(usable_themes);
             if partial {
                 line.push_str(". Its other features need VS Code.");
@@ -259,6 +297,7 @@ fn load_package(path: &Path, file_name: String) -> (InstalledPackage, Vec<Extens
             file_name,
             manifest,
             theme_errors,
+            superseded_by: None,
         },
         themes,
     )
@@ -680,6 +719,7 @@ pub(crate) mod tests {
             file_name: "x-1.0.0.vsix".to_string(),
             manifest: manifest(json),
             theme_errors,
+            superseded_by: None,
         }
     }
 
@@ -718,6 +758,7 @@ pub(crate) mod tests {
             file_name: "b-1.vsix".to_string(),
             manifest: Err("not a ZIP archive".to_string()),
             theme_errors: vec![],
+            superseded_by: None,
         };
         assert_eq!(package_summary(&broken, 0), "Couldn't read this package: not a ZIP archive");
 
@@ -891,6 +932,16 @@ pub(crate) mod tests {
         let night = catalog.theme_by_key("acme.tides/Tides Night").unwrap();
         assert_eq!(night.file_name, "tides-1.10.0.vsix");
         assert_eq!(night.palette().unwrap().bg, rgb(0x0A0A0A));
+
+        // R3-001: la versión vieja no queda como "no compatible": dice qué
+        // versión se usa en su lugar.
+        let old = catalog.package("tides-1.9.0.vsix").unwrap();
+        assert_eq!(old.superseded_by.as_deref(), Some("1.10.0"));
+        assert_eq!(catalog.package("tides-1.10.0.vsix").unwrap().superseded_by, None);
+        assert_eq!(
+            package_summary(old, 0),
+            "2 color themes. Version 1.10.0 is installed and used instead."
+        );
     }
 
     /// Los archivos de tema se leen al usarlos: uno roto no impide listar el
@@ -1084,6 +1135,36 @@ pub(crate) mod tests {
         assert!(app.extension_catalog.themes.is_empty());
         assert_eq!(app.theme_mode, ThemeMode::default());
         assert_eq!(app.doc.status, "Theme Tides Night was removed with its package");
+    }
+
+    /// R3-002: si al releer el catálogo el tema activo ya no se puede leer
+    /// (una versión nueva lo trae roto), se vuelve al tema por defecto y se
+    /// avisa, en vez de mostrar otro tema con la selección intacta.
+    #[test]
+    fn releer_con_el_tema_activo_roto_vuelve_al_default_y_avisa() {
+        let dir = TempDir::new("ext-broken-update");
+        let mut app = app_with_packages(&dir);
+        assert!(app.apply_extension_theme("acme.tides/Tides Night"));
+
+        let broken = stored_zip(&[
+            (
+                "extension/package.json",
+                br#"{ "publisher": "acme", "name": "tides", "displayName": "Tides", "version": "2.0.0",
+                     "contributes": { "themes": [
+                        { "label": "Tides Night", "path": "./themes/night.json" } ] } }"#,
+            ),
+            ("extension/themes/night.json", b"{ broken"),
+        ]);
+        std::fs::write(dir.0.join("tides-2.0.0.vsix"), broken).unwrap();
+
+        app.reload_extension_catalog();
+
+        assert_eq!(app.theme_mode, ThemeMode::default());
+        assert!(
+            app.doc.status.starts_with("Couldn't read theme Tides Night: "),
+            "estado: {}",
+            app.doc.status
+        );
     }
 
     #[test]

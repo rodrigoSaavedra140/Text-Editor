@@ -204,7 +204,9 @@ impl EditorApp {
                                             usable.len(),
                                         ),
                                         downloads: None,
-                                        state: if usable.is_empty() {
+                                        state: if usable.is_empty()
+                                            && package.superseded_by.is_none()
+                                        {
                                             CardState::Unsupported
                                         } else {
                                             CardState::Downloaded
@@ -563,6 +565,8 @@ mod tests {
 
         let dir = TempDir::new("ext-ui");
         std::fs::write(dir.0.join("tides-1.0.0.vsix"), theme_package("1.0.0", "#101820")).unwrap();
+        // Una versión vieja del mismo paquete no se marca como no compatible.
+        std::fs::write(dir.0.join("tides-0.9.0.vsix"), theme_package("0.9.0", "#202020")).unwrap();
         let code = stored_zip(&[(
             "extension/package.json",
             br#"{ "publisher": "acme", "name": "linter", "version": "2.0.0", "main": "./x.js" }"#,
@@ -596,7 +600,8 @@ mod tests {
         collect_text(&output.shapes, &mut shapes);
         let texts: Vec<&str> = shapes.iter().map(|t| t.galley.text()).collect();
         for expected in [
-            "3 installed",
+            "4 installed",
+            "2 color themes. Version 1.0.0 is installed and used instead.",
             "Tides",
             "2 color themes",
             "Apply Tides Night",
@@ -611,5 +616,7 @@ mod tests {
             texts.iter().any(|t| t.starts_with("Couldn't read this package:")),
             "el paquete roto dice por qué; se pintó: {texts:?}"
         );
+        let unsupported = texts.iter().filter(|t| **t == "Not supported").count();
+        assert_eq!(unsupported, 2, "solo linter y el paquete roto; se pintó: {texts:?}");
     }
 }
