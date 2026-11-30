@@ -13,6 +13,11 @@
 //! - Markdown (.md, .markdown)
 //! - JSON (.json, .jsonc)
 //! - Texto plano (fallback)
+//!
+//! Y, con el motor por tablas de `syntax_table`: Python, Go, Shell, TOML,
+//! YAML, Ruby, PHP, C#, Kotlin, Swift, Lua, Dockerfile, Makefile, XML,
+//! Scala, Dart, Haskell, Elixir, Perl, R, Zig, PowerShell, INI, Clojure,
+//! CMake, Protocol Buffers, Groovy, Julia y Nix.
 
 use eframe::egui;
 use std::hash::Hasher;
@@ -34,6 +39,36 @@ pub enum Language {
     Sql,
     Html,
     Css,
+    // Lenguajes resaltados por tabla (ver `syntax_table`).
+    Python,
+    Go,
+    Shell,
+    Toml,
+    Yaml,
+    Ruby,
+    Php,
+    CSharp,
+    Kotlin,
+    Swift,
+    Lua,
+    Dockerfile,
+    Makefile,
+    Xml,
+    Scala,
+    Dart,
+    Haskell,
+    Elixir,
+    Perl,
+    R,
+    Zig,
+    PowerShell,
+    Ini,
+    Clojure,
+    CMake,
+    Protobuf,
+    Groovy,
+    Julia,
+    Nix,
 }
 
 impl Language {
@@ -55,11 +90,8 @@ impl Language {
 
             // 2. Try well-known filenames without extension
             if let Some(name) = p.file_name().and_then(|f| f.to_str()) {
-                match name.to_lowercase().as_str() {
-                    "readme" | "changelog" | "contributing" | "license" | "todo" => {
-                        return Language::Markdown;
-                    }
-                    _ => {}
+                if let Some(lang) = Self::from_file_name(name) {
+                    return lang;
                 }
             }
         }
@@ -69,6 +101,38 @@ impl Language {
             Self::detect_from_content(sample_content)
         } else {
             Language::PlainText
+        }
+    }
+
+    /// Archivos conocidos sin extensión útil (`Dockerfile`, `Makefile`,
+    /// `CMakeLists.txt`, dotfiles de shell…).
+    fn from_file_name(name: &str) -> Option<Self> {
+        let lower = name.to_lowercase();
+        let lang = match lower.as_str() {
+            "readme" | "changelog" | "contributing" | "license" | "todo" => Language::Markdown,
+            "containerfile" => Language::Dockerfile,
+            "makefile" | "gnumakefile" | "bsdmakefile" => Language::Makefile,
+            "cmakelists.txt" => Language::CMake,
+            "pkgbuild" | "apkbuild" | ".bashrc" | ".bash_profile" | ".bash_logout" | ".zshrc"
+            | ".zshenv" | ".zprofile" | ".profile" | ".envrc" => Language::Shell,
+            "gemfile" | "rakefile" | "podfile" | "vagrantfile" | "brewfile" => Language::Ruby,
+            "cargo.lock" | "pipfile" | "poetry.lock" => Language::Toml,
+            ".gitconfig" | ".gitmodules" | ".editorconfig" | ".npmrc" | ".pylintrc" => Language::Ini,
+            "jenkinsfile" => Language::Groovy,
+            _ if lower.starts_with("dockerfile") => Language::Dockerfile,
+            _ => return None,
+        };
+        Some(lang)
+    }
+
+    /// Intérprete de un shebang (`#!/usr/bin/env python3` → `python3`).
+    fn shebang_interpreter(first_line: &str) -> Option<&str> {
+        let mut parts = first_line.strip_prefix("#!")?.split_whitespace();
+        let prog = parts.next()?.rsplit('/').next()?;
+        if prog == "env" {
+            parts.find(|p| !p.starts_with('-'))
+        } else {
+            Some(prog)
         }
     }
 
@@ -89,6 +153,31 @@ impl Language {
                 if t.contains("rust-script") || t.contains("cargo") {
                     return Language::Rust;
                 }
+                if let Some(prog) = Self::shebang_interpreter(t) {
+                    let lang = match prog {
+                        p if p.starts_with("python") => Some(Language::Python),
+                        "sh" | "bash" | "zsh" | "dash" | "ksh" | "ash" => Some(Language::Shell),
+                        p if p.starts_with("ruby") => Some(Language::Ruby),
+                        p if p.starts_with("perl") => Some(Language::Perl),
+                        p if p.starts_with("lua") => Some(Language::Lua),
+                        p if p.starts_with("php") => Some(Language::Php),
+                        "pwsh" | "powershell" => Some(Language::PowerShell),
+                        p if p.starts_with("julia") => Some(Language::Julia),
+                        p if p.starts_with("elixir") => Some(Language::Elixir),
+                        "Rscript" => Some(Language::R),
+                        _ => None,
+                    };
+                    if let Some(lang) = lang {
+                        return lang;
+                    }
+                }
+            }
+            // Cabeceras que identifican el archivo desde la primera línea.
+            if t.starts_with("<?php") {
+                return Language::Php;
+            }
+            if t.starts_with("<?xml") {
+                return Language::Xml;
             }
         }
 
@@ -237,6 +326,39 @@ impl Language {
             "sql" => Language::Sql,
             "html" | "htm" => Language::Html,
             "css" | "scss" | "sass" | "less" => Language::Css,
+            "mdx" => Language::Markdown,
+            "json5" | "geojson" | "webmanifest" => Language::Json,
+            "vue" | "svelte" => Language::Html,
+            "py" | "pyw" | "pyi" => Language::Python,
+            "go" => Language::Go,
+            "sh" | "bash" | "zsh" | "ksh" | "fish" => Language::Shell,
+            "toml" => Language::Toml,
+            "yml" | "yaml" => Language::Yaml,
+            "rb" | "rake" | "gemspec" => Language::Ruby,
+            "php" | "phtml" => Language::Php,
+            "cs" | "csx" => Language::CSharp,
+            "kt" | "kts" => Language::Kotlin,
+            "swift" => Language::Swift,
+            "lua" => Language::Lua,
+            "dockerfile" | "containerfile" => Language::Dockerfile,
+            "mk" | "mak" => Language::Makefile,
+            "xml" | "svg" | "xsd" | "xsl" | "xslt" | "plist" | "csproj" | "fsproj" | "vcxproj"
+            | "xaml" | "rss" | "atom" => Language::Xml,
+            "scala" | "sc" | "sbt" => Language::Scala,
+            "dart" => Language::Dart,
+            "hs" | "lhs" => Language::Haskell,
+            "ex" | "exs" => Language::Elixir,
+            "pl" | "pm" | "t" => Language::Perl,
+            "r" => Language::R,
+            "zig" => Language::Zig,
+            "ps1" | "psm1" | "psd1" => Language::PowerShell,
+            "ini" | "cfg" | "conf" | "properties" | "desktop" | "service" => Language::Ini,
+            "clj" | "cljs" | "cljc" | "edn" => Language::Clojure,
+            "cmake" => Language::CMake,
+            "proto" => Language::Protobuf,
+            "groovy" | "gradle" | "gvy" => Language::Groovy,
+            "jl" => Language::Julia,
+            "nix" => Language::Nix,
             _ => Language::PlainText,
         }
     }
@@ -255,7 +377,45 @@ impl Language {
             Language::Sql => "SQL",
             Language::Html => "HTML",
             Language::Css => "CSS",
+            Language::Xml => "XML",
+            other => other.table_spec().map_or("Plain Text", |spec| spec.name),
         }
+    }
+
+    /// Tabla léxica de los lenguajes resaltados por `syntax_table`.
+    fn table_spec(&self) -> Option<&'static crate::syntax_table::LangSpec> {
+        use crate::syntax_table as t;
+        Some(match self {
+            Language::Python => &t::PYTHON,
+            Language::Go => &t::GO,
+            Language::Shell => &t::SHELL,
+            Language::Toml => &t::TOML,
+            Language::Yaml => &t::YAML,
+            Language::Ruby => &t::RUBY,
+            Language::Php => &t::PHP,
+            Language::CSharp => &t::CSHARP,
+            Language::Kotlin => &t::KOTLIN,
+            Language::Swift => &t::SWIFT,
+            Language::Lua => &t::LUA,
+            Language::Dockerfile => &t::DOCKERFILE,
+            Language::Makefile => &t::MAKEFILE,
+            Language::Scala => &t::SCALA,
+            Language::Dart => &t::DART,
+            Language::Haskell => &t::HASKELL,
+            Language::Elixir => &t::ELIXIR,
+            Language::Perl => &t::PERL,
+            Language::R => &t::R,
+            Language::Zig => &t::ZIG,
+            Language::PowerShell => &t::POWERSHELL,
+            Language::Ini => &t::INI,
+            Language::Clojure => &t::CLOJURE,
+            Language::CMake => &t::CMAKE,
+            Language::Protobuf => &t::PROTOBUF,
+            Language::Groovy => &t::GROOVY,
+            Language::Julia => &t::JULIA,
+            Language::Nix => &t::NIX,
+            _ => return None,
+        })
     }
 
     /// Prefijo de comentario de línea (por ejemplo `//` o `--`).
@@ -271,7 +431,10 @@ impl Language {
             | Language::PlainText => Some("//"),
             Language::Sql => Some("--"),
             Language::Json => None,
-            Language::Html => None,
+            Language::Html | Language::Xml => None,
+            other => other
+                .table_spec()
+                .and_then(|spec| spec.line_comments.first().copied()),
         }
     }
 }
@@ -320,6 +483,11 @@ pub fn tokenize_line(line: &str, lang: Language) -> Vec<(Range<usize>, TokenType
         Language::Sql => tokenize_sql(line),
         Language::Html => tokenize_html(line),
         Language::Css => tokenize_css(line),
+        Language::Xml => tokenize_html(line),
+        other => match other.table_spec() {
+            Some(spec) => crate::syntax_table::tokenize(line, spec),
+            None => vec![(0..line.len(), TokenType::Normal)],
+        },
     }
 }
 
@@ -1765,7 +1933,7 @@ fn tokenize_json(line: &str) -> Vec<(Range<usize>, TokenType)> {
 // Helper PascalCase
 // -----------------------------------------------------------------------------
 
-fn is_pascal_case(w: &str) -> bool {
+pub(crate) fn is_pascal_case(w: &str) -> bool {
     let mut chars = w.chars();
     if let Some(first) = chars.next() {
         first.is_ascii_uppercase() && chars.any(|c| c.is_ascii_lowercase())
@@ -2307,5 +2475,275 @@ mod tests {
             0,
             "la entrada re-usada periódicamente sobrevive a la tormenta"
         );
+    }
+
+    // -------------------------------------------------------------------------
+    // Lenguajes por tabla (syntax_table): detección y resaltado
+    // -------------------------------------------------------------------------
+
+    /// Caso de resaltado: lenguaje, línea y (fragmento, tipo esperado).
+    type CasoResaltado<'a> = (Language, &'a str, &'a [(&'a str, TokenType)]);
+
+    /// Tipo del token que cubre el primer byte de `needle` en la línea.
+    fn tipo_de(line: &str, lang: Language, needle: &str) -> TokenType {
+        let start = line
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle:?} no está en {line:?}"));
+        tokenize_line(line, lang)
+            .into_iter()
+            .find(|(r, _)| r.start <= start && start < r.end)
+            .map(|(_, t)| t)
+            .unwrap_or_else(|| panic!("sin token para {needle:?} en {line:?}"))
+    }
+
+    #[test]
+    fn detecta_los_lenguajes_nuevos_por_extension() {
+        let casos = [
+            ("py", Language::Python),
+            ("pyi", Language::Python),
+            ("go", Language::Go),
+            ("sh", Language::Shell),
+            ("bash", Language::Shell),
+            ("zsh", Language::Shell),
+            ("toml", Language::Toml),
+            ("yml", Language::Yaml),
+            ("yaml", Language::Yaml),
+            ("rb", Language::Ruby),
+            ("php", Language::Php),
+            ("cs", Language::CSharp),
+            ("kt", Language::Kotlin),
+            ("kts", Language::Kotlin),
+            ("swift", Language::Swift),
+            ("lua", Language::Lua),
+            ("dockerfile", Language::Dockerfile),
+            ("mk", Language::Makefile),
+            ("xml", Language::Xml),
+            ("svg", Language::Xml),
+            ("scala", Language::Scala),
+            ("dart", Language::Dart),
+            ("hs", Language::Haskell),
+            ("ex", Language::Elixir),
+            ("exs", Language::Elixir),
+            ("pl", Language::Perl),
+            ("pm", Language::Perl),
+            ("r", Language::R),
+            ("R", Language::R),
+            ("zig", Language::Zig),
+            ("ps1", Language::PowerShell),
+            ("ini", Language::Ini),
+            ("cfg", Language::Ini),
+            ("conf", Language::Ini),
+            ("clj", Language::Clojure),
+            ("cmake", Language::CMake),
+            ("proto", Language::Protobuf),
+            ("groovy", Language::Groovy),
+            ("gradle", Language::Groovy),
+            ("jl", Language::Julia),
+            ("nix", Language::Nix),
+            ("vue", Language::Html),
+            ("svelte", Language::Html),
+            ("mdx", Language::Markdown),
+            ("json5", Language::Json),
+        ];
+        for (ext, esperado) in casos {
+            assert_eq!(Language::from_extension(ext), esperado, "extensión .{ext}");
+        }
+        // Lo que ya se detectaba sigue igual.
+        assert_eq!(Language::from_extension("rs"), Language::Rust);
+        assert_eq!(Language::from_extension("ts"), Language::JavaScript);
+        assert_eq!(Language::from_extension("txt"), Language::PlainText);
+        assert_eq!(Language::from_extension("xyz"), Language::PlainText);
+    }
+
+    #[test]
+    fn detecta_archivos_conocidos_por_nombre() {
+        use std::path::Path;
+        let casos = [
+            ("Dockerfile", Language::Dockerfile),
+            ("Dockerfile.dev", Language::Dockerfile),
+            ("Containerfile", Language::Dockerfile),
+            ("Makefile", Language::Makefile),
+            ("GNUmakefile", Language::Makefile),
+            ("CMakeLists.txt", Language::CMake),
+            ("PKGBUILD", Language::Shell),
+            (".bashrc", Language::Shell),
+            (".zshrc", Language::Shell),
+            ("Gemfile", Language::Ruby),
+            ("Rakefile", Language::Ruby),
+            ("Cargo.lock", Language::Toml),
+            (".gitconfig", Language::Ini),
+            (".editorconfig", Language::Ini),
+            ("README", Language::Markdown),
+            ("notas.txt", Language::PlainText),
+        ];
+        for (nombre, esperado) in casos {
+            assert_eq!(Language::detect(Some(Path::new(nombre)), ""), esperado, "{nombre}");
+        }
+    }
+
+    #[test]
+    fn detecta_por_shebang_y_cabecera() {
+        let casos = [
+            ("#!/usr/bin/env python3\nprint('hola')", Language::Python),
+            ("#!/bin/bash\necho hola", Language::Shell),
+            ("#!/bin/sh\nls", Language::Shell),
+            ("#!/usr/bin/env zsh\nls", Language::Shell),
+            ("#!/usr/bin/env ruby\nputs 1", Language::Ruby),
+            ("#!/usr/bin/perl -w\nprint 1;", Language::Perl),
+            ("#!/usr/bin/env lua\nprint(1)", Language::Lua),
+            ("<?php\necho 1;", Language::Php),
+            ("<?xml version=\"1.0\"?>\n<nota/>", Language::Xml),
+        ];
+        for (contenido, esperado) in casos {
+            assert_eq!(Language::detect_from_content(contenido), esperado, "{contenido:?}");
+        }
+        // Lo que ya se detectaba sigue igual.
+        assert_eq!(
+            Language::detect_from_content("#!/usr/bin/env node\nconsole.log(1)"),
+            Language::JavaScript
+        );
+        assert_eq!(Language::detect_from_content("hola mundo"), Language::PlainText);
+    }
+
+    #[test]
+    fn resalta_los_lenguajes_nuevos() {
+        use TokenType::{Comment, Keyword, Number, StringLiteral as Str, Type};
+        let casos: &[CasoResaltado] = &[
+            (Language::Python, "def area(r: float) -> float: return 3.14 * r  # m2",
+                &[("def", Keyword), ("float", Type), ("3.14", Number), ("# m2", Comment)]),
+            (Language::Python, "@property", &[("@property", Type)]),
+            (Language::Python, "#!/usr/bin/env python3", &[("#!", Comment)]),
+            (Language::Python, "print(f\"norm = {Point(3, 4).norm()}\", 0x1F)",
+                &[("\"norm", Str), ("0x1F", Number)]),
+            (Language::Go, "func main() { fmt.Println(\"hola\") } // fin",
+                &[("func", Keyword), ("\"hola\"", Str), ("// fin", Comment)]),
+            (Language::Go, "var n int = 0x1F", &[("var", Keyword), ("int", Type), ("0x1F", Number)]),
+            (Language::Shell, "if [ -f \"$HOME/x\" ]; then echo $USER; fi # ok",
+                &[("if", Keyword), ("then", Keyword), ("\"$HOME", Str), ("$USER", Type), ("# ok", Comment)]),
+            (Language::Shell, "echo ${#lista[@]} ${NOMBRE}", &[("${NOMBRE}", Type), ("${#", Type)]),
+            (Language::Toml, "[package]", &[("[package]", Keyword)]),
+            (Language::Toml, "name = \"karkinos\" # nombre",
+                &[("name", Type), ("\"karkinos\"", Str), ("# nombre", Comment)]),
+            (Language::Toml, "debug = true", &[("true", Keyword)]),
+            (Language::Yaml, "  - name: build # paso", &[("name", Type), ("# paso", Comment)]),
+            (Language::Yaml, "url: http://x#y", &[("url", Type), ("http", super::TokenType::Normal)]),
+            (Language::Yaml, "retries: 3", &[("3", Number)]),
+            (Language::Ruby, "def saludar(n) puts \"hola #{n}\" end # x",
+                &[("def", Keyword), ("end", Keyword), ("\"hola", Str), ("# x", Comment)]),
+            (Language::Ruby, "@nombre = nil", &[("@nombre", Type), ("nil", Keyword)]),
+            (Language::Php, "function f($x) { return 'a'; } // c",
+                &[("function", Keyword), ("$x", Type), ("'a'", Str), ("// c", Comment)]),
+            (Language::Php, "# legacy", &[("# legacy", Comment)]),
+            (Language::CSharp, "public class Foo : IBar { private int n = 42; } // c",
+                &[("public", Keyword), ("class", Keyword), ("Foo", Type), ("IBar", Type), ("int", Type), ("42", Number), ("// c", Comment)]),
+            (Language::CSharp, "#region Main", &[("#region", Keyword)]),
+            (Language::Kotlin, "fun main() { val s: String = \"x\" }",
+                &[("fun", Keyword), ("val", Keyword), ("String", Type), ("\"x\"", Str)]),
+            (Language::Kotlin, "@JvmStatic", &[("@JvmStatic", Type)]),
+            (Language::Swift, "func f() -> Int { let x = 1; return x }",
+                &[("func", Keyword), ("let", Keyword), ("Int", Type), ("return", Keyword)]),
+            (Language::Lua, "local function f() return nil end -- c",
+                &[("local", Keyword), ("function", Keyword), ("nil", Keyword), ("end", Keyword), ("-- c", Comment)]),
+            (Language::Lua, "--[[ bloque ]] x = 1", &[("--[[ bloque ]]", Comment), ("1", Number)]),
+            (Language::Dockerfile, "FROM rust:1.80 AS build # base",
+                &[("FROM", Keyword), ("AS", Keyword), ("# base", Comment)]),
+            (Language::Dockerfile, "run cargo build --release", &[("run", Keyword)]),
+            (Language::Makefile, "all: build # compila", &[("all", Type), ("# compila", Comment)]),
+            (Language::Makefile, "ifeq ($(OS),Linux)", &[("ifeq", Keyword)]),
+            (Language::Makefile, "CC ?= gcc", &[("CC", Type)]),
+            (Language::Xml, "<nota id=\"1\"><!-- c --></nota>", &[("<nota", Keyword), ("<!-- c -->", Comment)]),
+            (Language::Scala, "object Main { def run(a: Array[String]): Unit = println(\"x\") }",
+                &[("object", Keyword), ("def", Keyword), ("Unit", Type), ("\"x\"", Str)]),
+            (Language::Dart, "void main() { final n = 1; print('x'); } // c",
+                &[("void", Type), ("final", Keyword), ("'x'", Str), ("// c", Comment)]),
+            (Language::Haskell, "main = putStrLn \"hola\" -- c", &[("\"hola\"", Str), ("-- c", Comment)]),
+            (Language::Haskell, "let x' = 1 in x'", &[("let", Keyword), ("in", Keyword)]),
+            (Language::Haskell, "{- bloque -} x", &[("{- bloque -}", Comment)]),
+            (Language::Elixir, "defmodule Foo do def bar, do: :ok end # c",
+                &[("defmodule", Keyword), ("do", Keyword), ("end", Keyword), ("# c", Comment)]),
+            (Language::Elixir, "@moduledoc false", &[("@moduledoc", Type), ("false", Keyword)]),
+            (Language::Perl, "my $nombre = \"x\"; print @lista; # c",
+                &[("my", Keyword), ("$nombre", Type), ("@lista", Type), ("# c", Comment)]),
+            (Language::Perl, "print $#lista;", &[("print", Keyword), ("lista", super::TokenType::Normal)]),
+            (Language::R, "f <- function(x) { if (x > 1) TRUE else NULL } # c",
+                &[("function", Keyword), ("if", Keyword), ("TRUE", Keyword), ("NULL", Keyword), ("# c", Comment)]),
+            (Language::Zig, "pub fn main() !void { const x: u8 = 1; } // c",
+                &[("pub", Keyword), ("fn", Keyword), ("void", Type), ("const", Keyword), ("u8", Type), ("// c", Comment)]),
+            (Language::PowerShell, "function Get-Item { param($Path) Write-Host \"x\" } # c",
+                &[("function", Keyword), ("param", Keyword), ("$Path", Type), ("\"x\"", Str), ("# c", Comment)]),
+            (Language::PowerShell, "<# bloque #> $a", &[("<# bloque #>", Comment), ("$a", Type)]),
+            (Language::Ini, "[core]", &[("[core]", Keyword)]),
+            (Language::Ini, "editor = nvim ; c", &[("editor", Type), ("; c", Comment)]),
+            (Language::Ini, "# c2", &[("# c2", Comment)]),
+            (Language::Clojure, "(defn saludar [n] (str \"hola \" n)) ; c",
+                &[("defn", Keyword), ("\"hola \"", Str), ("; c", Comment)]),
+            (Language::CMake, "cmake_minimum_required(VERSION 3.20) # c",
+                &[("cmake_minimum_required", Keyword), ("3.20", Number), ("# c", Comment)]),
+            (Language::CMake, "IF(WIN32) set(SRC ${CMAKE_SOURCE_DIR})",
+                &[("IF", Keyword), ("set", Keyword), ("${CMAKE_SOURCE_DIR}", Type)]),
+            (Language::Protobuf, "message User { string name = 1; } // c",
+                &[("message", Keyword), ("string", Type), ("1", Number), ("// c", Comment)]),
+            (Language::Groovy, "def x = 'java' // c", &[("def", Keyword), ("'java'", Str), ("// c", Comment)]),
+            (Language::Julia, "function f(x::Int64) return x end # c",
+                &[("function", Keyword), ("Int64", Type), ("return", Keyword), ("end", Keyword), ("# c", Comment)]),
+            (Language::Julia, "#= bloque =# x", &[("#= bloque =#", Comment)]),
+            (Language::Nix, "let x = \"a\"; in import ./x.nix # c",
+                &[("let", Keyword), ("in", Keyword), ("import", Keyword), ("\"a\"", Str), ("# c", Comment)]),
+            (Language::Nix, "/* b */ x", &[("/* b */", Comment)]),
+        ];
+        for (lang, line, esperados) in casos {
+            for (needle, esperado) in *esperados {
+                assert_eq!(
+                    tipo_de(line, *lang, needle),
+                    *esperado,
+                    "{:?}: {needle:?} en {line:?}",
+                    lang
+                );
+            }
+        }
+    }
+
+    /// Los rangos de los tokens cubren la línea completa, en orden y sin
+    /// cortar caracteres multibyte (el LayoutJob los usa como slices).
+    #[test]
+    fn los_tokens_por_tabla_cubren_la_linea_sin_cortar_utf8() {
+        let linea = "año = \"ñandú\" # cañón ✓ $versión";
+        for lang in [Language::Python, Language::Shell, Language::Toml, Language::Lua, Language::Go] {
+            let tokens = tokenize_line(linea, lang);
+            let mut fin = 0;
+            for (r, _) in &tokens {
+                assert_eq!(r.start, fin, "{:?}: hueco o solapamiento en {r:?}", lang);
+                assert!(linea.is_char_boundary(r.start) && linea.is_char_boundary(r.end), "{:?}: corta UTF-8", lang);
+                fin = r.end;
+            }
+            assert_eq!(fin, linea.len(), "{:?}: no cubre la línea", lang);
+        }
+    }
+
+    #[test]
+    fn prefijo_de_comentario_y_nombre_de_los_lenguajes_nuevos() {
+        let casos = [
+            (Language::Python, Some("#"), "Python"),
+            (Language::Shell, Some("#"), "Shell"),
+            (Language::Toml, Some("#"), "TOML"),
+            (Language::Yaml, Some("#"), "YAML"),
+            (Language::Lua, Some("--"), "Lua"),
+            (Language::Haskell, Some("--"), "Haskell"),
+            (Language::Clojure, Some(";"), "Clojure"),
+            (Language::Ini, Some(";"), "INI"),
+            (Language::Go, Some("//"), "Go"),
+            (Language::CSharp, Some("//"), "C#"),
+            (Language::PowerShell, Some("#"), "PowerShell"),
+            (Language::Xml, None, "XML"),
+        ];
+        for (lang, prefijo, nombre) in casos {
+            assert_eq!(lang.line_comment_prefix(), prefijo, "{:?}", lang);
+            assert_eq!(lang.name(), nombre, "{:?}", lang);
+        }
+        // Lo que ya existía sigue igual.
+        assert_eq!(Language::Rust.line_comment_prefix(), Some("//"));
+        assert_eq!(Language::Sql.line_comment_prefix(), Some("--"));
+        assert_eq!(Language::Json.line_comment_prefix(), None);
+        assert_eq!(Language::JavaScript.name(), "JavaScript / TypeScript");
     }
 }

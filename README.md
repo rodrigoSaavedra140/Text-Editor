@@ -16,7 +16,8 @@ karkinos/                  # GUI crate (eframe/egui)
     ├── ui.rs              # Layout: title bar, sidebar, editor, dock, modals
     ├── editor_widget.rs   # Editor rendering, input, gutter, folding, minimap
     ├── title_bar.rs       # Frameless title bar with vector icons
-    ├── syntax.rs          # Tokenizers, layout cache, colorizer (10+ languages)
+    ├── syntax.rs          # Language detection, tokenizers, layout cache, colorizer
+    ├── syntax_table.rs    # Table-driven highlighter for 29 more languages (Python, Go, Shell, YAML, TOML…)
     ├── theme.rs           # Theme palettes (Tidepool, Dark, Monokai, Dracula, One Dark), tokens and opacity
     ├── quick_open.rs      # Async fuzzy file finder (Ctrl+P)
     ├── document_service.rs# Tabs, buffers, save/close orchestration
@@ -117,6 +118,14 @@ Karkinos uses the **Carapace** design: the rail, sidebar, editor and bottom pane
   - The code area never drops below 88% so it stays readable. Transparency depends on your compositor and may have no effect on WSLg.
 - **Reduce motion**: *File → Appearance → Reduce motion*, or `Preferences: Toggle reduce motion` in the Command Palette, turns off UI animations.
 - **Fonts**: Geist for the interface and Geist Mono for code, both under the SIL Open Font License (`karkinos/assets/fonts/OFL.txt`).
+
+## 🖍️ Syntax Highlighting
+
+Karkinos detects the language from the file extension, from well-known file names (`Dockerfile`, `Makefile`, `CMakeLists.txt`, `PKGBUILD`, `.bashrc`, `Gemfile`, `Cargo.lock`…), and from the shebang or header of files without an extension (`#!/usr/bin/env python3`, `<?php`, `<?xml`).
+
+Supported languages: Rust (with Tree-sitter), C, C++, Java, JavaScript / TypeScript, SQL, HTML, CSS, Markdown, JSON, Python, Go, Shell, TOML, YAML, Ruby, PHP, C#, Kotlin, Swift, Lua, Dockerfile, Makefile, XML, Scala, Dart, Haskell, Elixir, Perl, R, Zig, PowerShell, INI, Clojure, CMake, Protocol Buffers, Groovy, Julia and Nix.
+
+Highlighting works line by line. A block comment or string that continues onto the next lines is colored only on the line where it starts.
 
 ## 🧩 Extensions
 

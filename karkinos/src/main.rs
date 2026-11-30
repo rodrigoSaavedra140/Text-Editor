@@ -16,6 +16,7 @@ mod git_status_worker;
 mod lsp_service;
 mod quick_open;
 mod syntax;
+mod syntax_table;
 mod terminal_service;
 mod theme;
 mod title_bar;
