@@ -78,4 +78,14 @@ The editor-side client is `karkinos-core/src/exthost_client.rs`.
     - `spawn_command` exists for tests and for phase 2.
     - The end-to-end tests live in `crates/karkinos-exthost/tests/` and use `CARGO_BIN_EXE_karkinos-exthost`.
   - Risk of T2: item 4 (concurrency: threads and child processes), limited to the new code.
-- **Next step:** phase 2: the QuickJS runtime, the CommonJS loader and the bytecode cache (ADR action items 4–5).
+- **L5 (2026-11-30), native review:**
+  - The slice `5550893..c6556ba` (21 files, 2,671 lines) was assessed high with an escalation of item 4. The consent was relayed and the user answered "Revisar este cambio".
+  - Lenses: risk, resilience, reliability. Approved and acknowledged with `authority: burned` (lineage `review-67c3e41079feb03f`). Boundary moved to `c6556ba`.
+  - Informational advisories, to fix first in phase 2:
+    - **R4-001:** after a stream-fatal error the reader thread exits but `is_running()` stays true; the client should mark itself dead and surface the error.
+    - **R4-002:** host stderr goes to null; route it to a log.
+    - **R3-001:** old Marketplace cards show `Couldn't check compatibility` while a new search runs.
+    - **R3-002:** `mark_superseded_packages` should compare versions.
+    - **R3-003:** wall-clock assertions in tests may be tight on loaded CI.
+    - **R1-001:** manifest fetches go to registry-supplied URLs without a click; consider restricting them to the Open VSX host.
+- **Next step:** fix R4-001, R4-002 and R3-001; then phase 2 (QuickJS runtime, CommonJS loader, bytecode cache: ADR action items 4–5).
