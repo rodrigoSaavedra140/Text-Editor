@@ -1,0 +1,18 @@
+[package]
+name = "karkinos-exthost"
+version = "0.2.85"
+edition = "2021"
+description = "Out-of-process extension host for Karkinos"
+license = "BSL-1.1"
+
+[[bin]]
+name = "karkinos-exthost"
+path = "src/main.rs"
+
+# El binario depende solo del protocolo (ADR-001, decisiones 1 y 3).
+[dependencies]
+karkinos-exthost-protocol = { path = "../karkinos-exthost-protocol" }
+
+# Solo para las pruebas de extremo a extremo con el cliente real del editor.
+[dev-dependencies]
+karkinos-core = { path = "../karkinos-core" }

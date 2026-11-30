@@ -1434,6 +1434,7 @@ dependencies = [
 name = "karkinos-core"
 version = "0.2.85"
 dependencies = [
+ "karkinos-exthost-protocol",
  "libc",
  "miniz_oxide 0.8.9",
  "portable-pty",
@@ -1447,6 +1448,18 @@ dependencies = [
  "ureq",
  "vt100",
 ]
+
+[[package]]
+name = "karkinos-exthost"
+version = "0.2.85"
+dependencies = [
+ "karkinos-core",
+ "karkinos-exthost-protocol",
+]
+
+[[package]]
+name = "karkinos-exthost-protocol"
+version = "0.2.85"
 
 [[package]]
 name = "khronos-egl"

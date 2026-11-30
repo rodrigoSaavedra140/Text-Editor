@@ -1,6 +1,8 @@
 [workspace]
 members = [
     "crates/karkinos-core",
+    "crates/karkinos-exthost-protocol",
+    "crates/karkinos-exthost",
     "karkinos",
 ]
 resolver = "2"

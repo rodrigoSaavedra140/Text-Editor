@@ -19,6 +19,8 @@ regex = "1"
 # descargado contra `SHA256SUMS`.
 sha2 = "0.10"
 miniz_oxide = "0.8"
+# S3 (host de extensiones): protocolo binario con el proceso `karkinos-exthost`.
+karkinos-exthost-protocol = { path = "../karkinos-exthost-protocol" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

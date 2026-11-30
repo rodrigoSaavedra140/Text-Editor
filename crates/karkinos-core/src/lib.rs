@@ -14,6 +14,7 @@ pub mod dap;
 pub mod document;
 pub mod ending;
 pub mod extension_manifest;
+pub mod exthost_client;
 pub mod git_diff;
 pub mod git_status;
 pub mod ipc;
