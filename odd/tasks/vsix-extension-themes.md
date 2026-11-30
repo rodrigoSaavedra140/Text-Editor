@@ -156,7 +156,7 @@ A "raised" secondary text moves toward `text` in 10% steps until it reaches its 
 - Startup reads only the package manifests and checks that each theme file exists in its package. A theme file is parsed the first time the theme is used, and the result is cached.
 - A theme file above 2 MiB, or a theme plus its includes above 4 MiB, is not parsed. The read error says `theme file too large` or `theme files too large`.
 - Two themes with the same label in one package: the second is skipped with the theme error `<label>: duplicate label in this package`.
-- Reloading the catalog while an extension theme is active clears the line layout cache.
+- Reloading the catalog while an extension theme is active clears the line layout cache. If the active theme can no longer be read (a newer version ships it broken), Karkinos switches to the default builtin and sets the status to `Couldn't read theme <label>: <error>`.
 - Persistence:
   - The new storage key `editor_extension_theme` holds the theme key while an extension theme is active, and is empty otherwise.
   - `editor_theme` always holds a builtin (the default while an extension theme is active).
@@ -171,6 +171,7 @@ A "raised" secondary text moves toward `text` in 10% steps until it reaches its 
   - `Nothing Karkinos can use.` for `Empty`;
   - `Couldn't read this package: <error>`.
   - A declared theme whose file is missing from the package adds `Couldn't read <label>: missing <entry>.`
+  - An older version of a theme package whose themes come from a newer installed version says `N color theme(s). Version <newer> is installed and used instead.` and is not marked as not supported.
 - A theme package shows one `Apply <label>` pill per theme; the active theme's pill uses the primary style. Deleting still works.
 - The "N installed" counter and the Marketplace "downloaded" state use a cached catalog.
   - The catalog is loaded at startup, after a download finishes, after a delete, and when the Installed segment is opened. It is never reloaded per frame.
