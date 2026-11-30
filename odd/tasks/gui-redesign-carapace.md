@@ -32,22 +32,22 @@ Add `ThemeMode::Tidepool` and make it the default **only when no `editor_theme` 
 
 | Token (new or renamed) | Hex | Role |
 |---|---|---|
-| `substrate` | `#0B1D22` | Window background, seams, title/tab/status zone |
-| `plate` (was `bg`) | `#10262C` | Editor canvas, gutter |
-| `shell` (was `surface_bg`) | `#14313A` | Sidebar, dock, rail |
-| `raised` (was `elevated_bg`) | `#1B3D47` | Modals, popovers, autocomplete, menus, hover |
+| `substrate` | `#04131A` | Window background, seams, title/tab/status zone |
+| `plate` (was `bg`) | `#09212B` | Editor canvas, gutter |
+| `shell` (was `surface_bg`) | `#0D2B37` | Sidebar, dock, rail |
+| `raised` (was `elevated_bg`) | `#153C4C` | Modals, popovers, autocomplete, menus, hover |
 | `edge_light` | `#FFFFFF` α 16 | 1px top/left inner highlight on plates (replaces shadows) |
 | `edge_dark` | `#000000` α 60 | 1px bottom/right inner line on plates |
-| `text` | `#E4F0EE` | Primary text |
-| `text_muted` | `#8FB0B0` | Secondary text, line numbers (must be ≥ 4.5:1 on `plate` and `shell`) |
-| `accent` | `#F0B646` (carapace amber) | Caret, focus ring, active tab lip, primary button fill |
-| `on_accent` | `#0B1D22` | Text and icons on an accent fill |
-| `selection` | `#2E5F6B` | Text selection |
-| `active_line` | `#FFFFFF` α 7 | Current-line band |
-| `seam_text` | `#7FA3A6` | Status bar text drawn on `substrate` (≥ 4.5:1 on `substrate`) |
-| `danger` / `warning` / `info` / `success` | `#FF6B6B` / `#F0B646` / `#5CC8FF` / `#5FD39A` | Diagnostics, git, close hover. Replaces hardcoded literals. |
-| `git_added` / `git_modified` / `git_deleted` | `#5FD39A` / `#5CC8FF` / `#FF6B6B` | Gutter marks, source control letters |
-| Syntax: `keyword` / `type` / `string` / `comment` / `number` | `#F0B646` / `#7FD6E8` / `#A8E07A` / `#6F8F93` / `#FF9E7A` | Code. `comment` must be ≥ 3:1 on `plate`. |
+| `text` | `#EEF8F6` | Primary text |
+| `text_muted` | `#9CC2C3` | Secondary text, line numbers (must be ≥ 4.5:1 on `plate` and `shell`) |
+| `accent` | `#FFB53D` (carapace amber) | Caret, focus ring, active tab lip, primary button fill |
+| `on_accent` | `#04131A` | Text and icons on an accent fill |
+| `selection` | `#1F5A70` | Text selection |
+| `active_line` | `#FFFFFF` α 9 | Current-line band |
+| `seam_text` | `#88B0B5` | Status bar text drawn on `substrate` (≥ 4.5:1 on `substrate`) |
+| `danger` / `warning` / `info` / `success` | `#FF6161` / `#FFB53D` / `#4FC3FF` / `#4ADB8E` | Diagnostics, git, close hover. Replaces hardcoded literals. |
+| `git_added` / `git_modified` / `git_deleted` | `#4ADB8E` / `#4FC3FF` / `#FF6161` | Gutter marks, source control letters |
+| Syntax: `keyword` / `type` / `string` / `comment` / `number` | `#FFB53D` / `#55DDF2` / `#B6EE70` / `#6E979C` / `#FF8C68` | Code. `comment` must be ≥ 3:1 on `plate`. |
 
 The implementer must verify every pair with the existing contrast test helper (`theme.rs:382`), not by eye. If a value fails, adjust its lightness only, keep the hue, and record the change in `## Log`.
 
@@ -450,4 +450,11 @@ Order: T1 → T2 → T3 → T4 → T5 → T6 → T7. Each task gets its own Conv
   - Cold-start time with the two added Geist files (+254 KB) was not measured.
   - The debugger idle state, the modal open animation and the tab-lip animation from S6.3 and S7 were not implemented.
 - **Next step:** the user reviews the branch and verifies transparency on a native compositor.
-
+- **L8 (2026-11-29, user, verbatim):** "quiero que rediseñes el tema y que mejores la calidad del diseño de los botones, hay botones que el contorno parece pixeleado y el tema parece muy palido"
+- **L9, analysis and changes (S3.1 and S3.3 revised):**
+  - Pixelated outlines: egui 0.27 does not snap rects to the pixel grid, so a centered 1 px stroke on a fractional edge splits across two pixels at half alpha. Confirmed on a 4x screenshot of the title bar buttons.
+  - Resting, hovered and open egui widgets have no outline. A fill one step above `raised` separates them, and hover and press lighten it toward `text`. Only keyboard focus keeps the 2 px accent ring. Text inputs became a recessed well (`Theme::well()`, the panel at half light) instead of an outlined box.
+  - Hand-painted controls (pills, segmented control, search field, chips, rail focus ring, title bar icons) use `snap_rect_to_pixels`, `crisp_stroke_rect` and `crisp_point` in `theme.rs`.
+  - Pale theme: Tidepool is deeper and more saturated. The S3.1 table above holds the new values. Run is the amber primary button (`ui_components::primary_button`).
+  - Tests: new `botones_sin_contorno_fino_y_con_relleno_visible`, `crisp_stroke_rect_cae_en_pixeles_enteros`, `crisp_point_centra_trazos_impares_en_el_pixel`; palette test updated. The input-well contrast floor is 1.1, not 1.2, because Dark and Monokai panels are already near black.
+  - Verification: `cargo test -p karkinos` 307 passed, clippy clean, before/after screenshots compared on WSLg X11. Modals with inputs (Quick Open) were not opened in the capture.

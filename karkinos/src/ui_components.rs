@@ -118,10 +118,10 @@ pub fn segmented_control(
     labels: &[&str],
 ) -> bool {
     let mut changed = false;
+    // Sin contorno fino: el pozo se distingue del panel por el relleno.
     egui::Frame::none()
-        .fill(theme.surface_bg)
+        .fill(theme.well())
         .rounding(egui::Rounding::same(BUTTON_RADIUS))
-        .stroke(egui::Stroke::new(1.0_f32, theme.border_subtle))
         .inner_margin(egui::Margin::symmetric(3.0, 3.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -140,8 +140,12 @@ pub fn segmented_control(
                         with_alpha(theme.badge_bg, hover_t)
                     };
                     if bg.a() > 0 {
-                        ui.painter()
-                            .rect_filled(rect, egui::Rounding::same(4.0), bg);
+                        let ppp = ui.ctx().pixels_per_point();
+                        ui.painter().rect_filled(
+                            crate::theme::snap_rect_to_pixels(rect, ppp),
+                            egui::Rounding::same(4.0),
+                            bg,
+                        );
                     }
                     let color = if active {
                         theme.text
@@ -173,17 +177,9 @@ pub fn search_field(
     let focused = ui.memory(|m| m.has_focus(id));
     let mut cleared = false;
 
-    let response = egui::Frame::none()
-        .fill(theme.bg)
+    let framed = egui::Frame::none()
+        .fill(theme.well())
         .rounding(egui::Rounding::same(BUTTON_RADIUS))
-        .stroke(egui::Stroke::new(
-            1.0_f32,
-            if focused {
-                theme.border_focus
-            } else {
-                theme.border_subtle
-            },
-        ))
         .inner_margin(egui::Margin::symmetric(8.0, 5.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -212,8 +208,18 @@ pub fn search_field(
                 edit
             })
             .inner
-        })
-        .inner;
+        });
+    // En reposo el pozo no lleva contorno; con foco, 1 px de acento
+    // alineado a píxeles.
+    if focused {
+        crisp_rect_stroke(
+            ui,
+            framed.response.rect,
+            egui::Rounding::same(BUTTON_RADIUS),
+            egui::Stroke::new(1.0_f32, theme.border_focus),
+        );
+    }
+    let response = framed.inner;
 
     if cleared {
         text.clear();
@@ -287,24 +293,89 @@ fn paint_pill(
             with_alpha(theme.danger, opacity),
         ),
     };
+    let ppp = ui.ctx().pixels_per_point();
     if fill.a() > 0 {
-        ui.painter()
-            .rect_filled(rect, egui::Rounding::same(BUTTON_RADIUS), fill);
+        ui.painter().rect_filled(
+            crate::theme::snap_rect_to_pixels(rect, ppp),
+            egui::Rounding::same(BUTTON_RADIUS),
+            fill,
+        );
     }
     if stroke != egui::Stroke::NONE {
-        ui.painter()
-            .rect_stroke(rect, egui::Rounding::same(BUTTON_RADIUS), stroke);
+        crisp_rect_stroke(ui, rect, egui::Rounding::same(BUTTON_RADIUS), stroke);
     }
     ui.painter()
         .text(rect.center(), egui::Align2::CENTER_CENTER, label, font, text_color);
+}
+
+/// Contorno sin borde doble: el rectángulo se ajusta a píxeles y se achica
+/// medio trazo para que la línea caiga entera dentro de píxeles.
+fn crisp_rect_stroke(ui: &egui::Ui, rect: egui::Rect, rounding: egui::Rounding, stroke: egui::Stroke) {
+    let ppp = ui.ctx().pixels_per_point();
+    let r = crate::theme::crisp_stroke_rect(rect, stroke.width, ppp);
+    let inset = stroke.width * 0.5;
+    let rounding = egui::Rounding {
+        nw: (rounding.nw - inset).max(0.0),
+        ne: (rounding.ne - inset).max(0.0),
+        sw: (rounding.sw - inset).max(0.0),
+        se: (rounding.se - inset).max(0.0),
+    };
+    ui.painter().rect_stroke(r, rounding, stroke);
+}
+
+/// Botón principal (Run): relleno de acento y texto `on_accent`, con el
+/// mismo alto y tipografía que los botones de egui para alinear con ellos.
+/// El hover aclara el relleno; el foco de teclado muestra el anillo de 2 px.
+pub fn primary_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let padding = ui.spacing().button_padding;
+    let text = text_size(ui, label, font.clone());
+    let height = ui.spacing().interact_size.y.max(text.y + 2.0 * padding.y);
+    let size = egui::vec2(text.x + 2.0 * padding.x + 4.0, height);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let hover_t = ui
+            .ctx()
+            .animate_bool_with_time(response.id, response.hovered(), 0.12);
+        let pressed = response.is_pointer_button_down_on();
+        let fill = lerp_color(
+            theme.accent,
+            theme.text,
+            if pressed { 0.28 } else { 0.18 * hover_t },
+        );
+        let rounding = egui::Rounding::same(crate::theme::radius::CONTROL);
+        let ppp = ui.ctx().pixels_per_point();
+        ui.painter()
+            .rect_filled(crate::theme::snap_rect_to_pixels(rect, ppp), rounding, fill);
+        if response.has_focus() {
+            crisp_rect_stroke(
+                ui,
+                rect.expand(3.0),
+                egui::Rounding::same(crate::theme::radius::CONTROL + 3.0),
+                egui::Stroke::new(2.0_f32, theme.accent),
+            );
+        }
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font,
+            theme.on_accent,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn chip(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
     let font = egui::FontId::proportional(10.0);
     let size = text_size(ui, label, font.clone()) + egui::vec2(10.0, 4.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, egui::Rounding::same(4.0), with_alpha(color, 0.16));
+    let ppp = ui.ctx().pixels_per_point();
+    ui.painter().rect_filled(
+        crate::theme::snap_rect_to_pixels(rect, ppp),
+        egui::Rounding::same(4.0),
+        with_alpha(color, 0.16),
+    );
     ui.painter()
         .text(rect.center(), egui::Align2::CENTER_CENTER, label, font, color);
 }

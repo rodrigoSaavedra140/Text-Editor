@@ -65,37 +65,39 @@ impl ThemeMode {
     pub fn theme(&self) -> Theme {
         match self {
             // Carapace (v0.3): placas sobre un sustrato de tinta azul
-            // verdosa, acento ámbar de caparazón. Contrastes medidos en el
+            // verdosa, acento ámbar de caparazón. Paleta profunda y
+            // saturada: cada capa se separa de la siguiente por su tono,
+            // sin depender de bordes finos. Contrastes medidos en el
             // Log de odd/tasks/gui-redesign-carapace.md y fijados en tests.
             ThemeMode::Tidepool => Theme {
                 mode: ThemeMode::Tidepool,
-                substrate: egui::Color32::from_rgb(0x0B, 0x1D, 0x22),
-                bg: egui::Color32::from_rgb(0x10, 0x26, 0x2C),
-                surface_bg: egui::Color32::from_rgb(0x14, 0x31, 0x3A),
-                elevated_bg: egui::Color32::from_rgb(0x1B, 0x3D, 0x47),
+                substrate: egui::Color32::from_rgb(0x04, 0x13, 0x1A),
+                bg: egui::Color32::from_rgb(0x09, 0x21, 0x2B),
+                surface_bg: egui::Color32::from_rgb(0x0D, 0x2B, 0x37),
+                elevated_bg: egui::Color32::from_rgb(0x15, 0x3C, 0x4C),
                 border_subtle: egui::Color32::from_rgba_unmultiplied(255, 255, 255, 16),
-                border_focus: egui::Color32::from_rgb(0xF0, 0xB6, 0x46),
-                badge_bg: egui::Color32::from_rgba_unmultiplied(0x8F, 0xB0, 0xB0, 26),
-                text: egui::Color32::from_rgb(0xE4, 0xF0, 0xEE),
-                text_muted: egui::Color32::from_rgb(0x8F, 0xB0, 0xB0),
-                seam_text: egui::Color32::from_rgb(0x7F, 0xA3, 0xA6),
-                accent: egui::Color32::from_rgb(0xF0, 0xB6, 0x46),
-                on_accent: egui::Color32::from_rgb(0x0B, 0x1D, 0x22),
-                gutter_bg: egui::Color32::from_rgb(0x10, 0x26, 0x2C),
-                gutter_text: egui::Color32::from_rgb(0x8F, 0xB0, 0xB0),
-                selection: egui::Color32::from_rgb(0x2E, 0x5F, 0x6B),
-                active_line: egui::Color32::from_rgba_unmultiplied(255, 255, 255, 7),
-                caret: egui::Color32::from_rgb(0xF0, 0xB6, 0x46),
-                title_bar_bg: egui::Color32::from_rgb(0x14, 0x31, 0x3A),
-                syntax_keyword: egui::Color32::from_rgb(0xF0, 0xB6, 0x46),
-                syntax_type: egui::Color32::from_rgb(0x7F, 0xD6, 0xE8),
-                syntax_string: egui::Color32::from_rgb(0xA8, 0xE0, 0x7A),
-                syntax_comment: egui::Color32::from_rgb(0x6F, 0x8F, 0x93),
-                syntax_number: egui::Color32::from_rgb(0xFF, 0x9E, 0x7A),
-                danger: egui::Color32::from_rgb(0xFF, 0x6B, 0x6B),
-                warning: egui::Color32::from_rgb(0xF0, 0xB6, 0x46),
-                info: egui::Color32::from_rgb(0x5C, 0xC8, 0xFF),
-                success: egui::Color32::from_rgb(0x5F, 0xD3, 0x9A),
+                border_focus: egui::Color32::from_rgb(0xFF, 0xB5, 0x3D),
+                badge_bg: egui::Color32::from_rgba_unmultiplied(0x9C, 0xC2, 0xC3, 30),
+                text: egui::Color32::from_rgb(0xEE, 0xF8, 0xF6),
+                text_muted: egui::Color32::from_rgb(0x9C, 0xC2, 0xC3),
+                seam_text: egui::Color32::from_rgb(0x88, 0xB0, 0xB5),
+                accent: egui::Color32::from_rgb(0xFF, 0xB5, 0x3D),
+                on_accent: egui::Color32::from_rgb(0x04, 0x13, 0x1A),
+                gutter_bg: egui::Color32::from_rgb(0x09, 0x21, 0x2B),
+                gutter_text: egui::Color32::from_rgb(0x7A, 0xA2, 0xA6),
+                selection: egui::Color32::from_rgb(0x1F, 0x5A, 0x70),
+                active_line: egui::Color32::from_rgba_unmultiplied(255, 255, 255, 9),
+                caret: egui::Color32::from_rgb(0xFF, 0xB5, 0x3D),
+                title_bar_bg: egui::Color32::from_rgb(0x0D, 0x2B, 0x37),
+                syntax_keyword: egui::Color32::from_rgb(0xFF, 0xB5, 0x3D),
+                syntax_type: egui::Color32::from_rgb(0x55, 0xDD, 0xF2),
+                syntax_string: egui::Color32::from_rgb(0xB6, 0xEE, 0x70),
+                syntax_comment: egui::Color32::from_rgb(0x6E, 0x97, 0x9C),
+                syntax_number: egui::Color32::from_rgb(0xFF, 0x8C, 0x68),
+                danger: egui::Color32::from_rgb(0xFF, 0x61, 0x61),
+                warning: egui::Color32::from_rgb(0xFF, 0xB5, 0x3D),
+                info: egui::Color32::from_rgb(0x4F, 0xC3, 0xFF),
+                success: egui::Color32::from_rgb(0x4A, 0xDB, 0x8E),
                 ..SEMANTIC_BASE
             },
             // UI-1 (v0.2.19): "Graphite Modern" — jerarquía de
@@ -354,6 +356,38 @@ pub mod radius {
 /// Carapace S3.3: costura entre placas y entre placas y el borde de ventana.
 pub const SEAM: f32 = 6.0;
 
+/// Ajusta un rectángulo (en puntos) a la grilla de píxeles físicos.
+/// egui 0.27 no lo hace al teselar, así que un rectángulo que sale del
+/// ancho de un texto queda en coordenadas fraccionarias y sus bordes se
+/// ven difusos.
+pub fn snap_rect_to_pixels(rect: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+    let snap = |v: f32| (v * pixels_per_point).round() / pixels_per_point;
+    egui::Rect::from_min_max(
+        egui::pos2(snap(rect.min.x), snap(rect.min.y)),
+        egui::pos2(snap(rect.max.x), snap(rect.max.y)),
+    )
+}
+
+/// Rectángulo para `rect_stroke`: ajustado a píxeles y achicado medio
+/// trazo, para que el contorno (que egui centra en el borde) caiga entero
+/// dentro de píxeles en vez de repartirse a medias entre dos.
+pub fn crisp_stroke_rect(rect: egui::Rect, stroke_width: f32, pixels_per_point: f32) -> egui::Rect {
+    snap_rect_to_pixels(rect, pixels_per_point).shrink(stroke_width * 0.5)
+}
+
+/// Punto para trazos finos (íconos vectoriales): si el trazo mide un
+/// número impar de píxeles se centra en un píxel; si es par, cae sobre el
+/// borde entre dos. Así las líneas rectas salen con un solo tono.
+pub fn crisp_point(p: egui::Pos2, stroke_width: f32, pixels_per_point: f32) -> egui::Pos2 {
+    let odd = (stroke_width * pixels_per_point).round() as i32 % 2 == 1;
+    let snap = |v: f32| {
+        let px = v * pixels_per_point;
+        let px = if odd { px.floor() + 0.5 } else { px.round() };
+        px / pixels_per_point
+    };
+    egui::pos2(snap(p.x), snap(p.y))
+}
+
 /// Carapace S3.2: escala tipográfica en px.
 pub mod type_scale {
     pub const STATUS: f32 = 11.0;
@@ -384,6 +418,12 @@ impl Theme {
         self.bg = self.bg.gamma_multiply(plate);
         self.gutter_bg = self.gutter_bg.gamma_multiply(plate);
         self
+    }
+
+    /// Relleno de los campos de texto: el panel a mitad de luz, un pozo
+    /// que se distingue sin contorno. Respeta la opacidad del cromo.
+    pub fn well(&self) -> egui::Color32 {
+        lerp_color(self.surface_bg, egui::Color32::from_black_alpha(self.surface_bg.a()), 0.5)
     }
 
     /// Fondo claro (luminancia relativa ≥ 0.4): los temas claros de
@@ -487,7 +527,9 @@ pub fn apply_visuals(ctx: &egui::Context, theme: &Theme) {
     visuals.window_stroke = egui::Stroke::new(1.0_f32, theme.border_subtle);
     // Fondo de los `TextEdit` y de otros widgets que necesitan
     // distinguirse del panel.
-    visuals.extreme_bg_color = theme.bg;
+    // Los campos de texto son un "pozo" más oscuro que el panel: se
+    // distinguen por el relleno, sin contorno fino (ver `well`).
+    visuals.extreme_bg_color = theme.well();
     visuals.faint_bg_color = theme.badge_bg;
     visuals.code_bg_color = theme.badge_bg;
     // El color de texto se resuelve por widget; nunca se fuerza uno global.
@@ -496,35 +538,40 @@ pub fn apply_visuals(ctx: &egui::Context, theme: &Theme) {
     visuals.selection.stroke = egui::Stroke::new(1.0_f32, theme.text);
     visuals.hyperlink_color = theme.accent;
 
-    // Escala de superficies para los estados de los widgets: en reposo
-    // usan la elevación y en hover/activo se aclaran un poco hacia el
-    // texto del tema.
-    let hovered_bg = lerp_color(theme.elevated_bg, theme.text, 0.08);
-    let active_bg = lerp_color(theme.elevated_bg, theme.text, 0.14);
+    // Botones nítidos: egui 0.27 no alinea los rectángulos a píxeles, así
+    // que un contorno de 1 px cae entre dos píxeles y se ve doble. Los
+    // controles se separan del fondo por su relleno (un escalón sobre la
+    // elevación), y el hover y la pulsación lo aclaran hacia el texto.
+    // Solo el foco de teclado lleva trazo: el anillo de 2 px en acento.
+    let rest_bg = lerp_color(theme.elevated_bg, theme.text, 0.06);
+    let hovered_bg = lerp_color(theme.elevated_bg, theme.text, 0.16);
+    let active_bg = lerp_color(theme.elevated_bg, theme.text, 0.22);
     let borde = egui::Stroke::new(1.0_f32, theme.border_subtle);
-    let borde_foco = egui::Stroke::new(1.0_f32, theme.border_focus);
+    let sin_borde = egui::Stroke::NONE;
     // Carapace S3.3: egui pinta el foco de teclado con el estilo `active`;
     // el anillo de 2 px en acento lo hace visible siempre.
     let anillo_foco = egui::Stroke::new(2.0_f32, theme.accent);
     let texto = egui::Stroke::new(1.0_f32, theme.text);
 
     let widgets = &mut visuals.widgets;
+    // `noninteractive` conserva el borde: lo usan separadores y marcos.
     widgets.noninteractive.bg_fill = theme.surface_bg;
     widgets.noninteractive.weak_bg_fill = theme.surface_bg;
     widgets.noninteractive.bg_stroke = borde;
     widgets.noninteractive.fg_stroke = texto;
     widgets.noninteractive.rounding = egui::Rounding::same(radius::CONTROL);
 
-    widgets.inactive.bg_fill = theme.elevated_bg;
-    widgets.inactive.weak_bg_fill = theme.elevated_bg;
-    widgets.inactive.bg_stroke = borde;
+    widgets.inactive.bg_fill = rest_bg;
+    widgets.inactive.weak_bg_fill = rest_bg;
+    widgets.inactive.bg_stroke = sin_borde;
     widgets.inactive.fg_stroke = texto;
     widgets.inactive.rounding = egui::Rounding::same(radius::CONTROL);
 
     widgets.hovered.bg_fill = hovered_bg;
     widgets.hovered.weak_bg_fill = hovered_bg;
-    widgets.hovered.bg_stroke = borde_foco;
+    widgets.hovered.bg_stroke = sin_borde;
     widgets.hovered.fg_stroke = texto;
+    widgets.hovered.expansion = 0.0;
     widgets.hovered.rounding = egui::Rounding::same(radius::CONTROL);
 
     widgets.active.bg_fill = active_bg;
@@ -534,9 +581,9 @@ pub fn apply_visuals(ctx: &egui::Context, theme: &Theme) {
     widgets.active.fg_stroke = texto;
     widgets.active.rounding = egui::Rounding::same(radius::CONTROL);
 
-    widgets.open.bg_fill = active_bg;
-    widgets.open.weak_bg_fill = active_bg;
-    widgets.open.bg_stroke = borde;
+    widgets.open.bg_fill = hovered_bg;
+    widgets.open.weak_bg_fill = hovered_bg;
+    widgets.open.bg_stroke = sin_borde;
     widgets.open.fg_stroke = texto;
     widgets.open.rounding = egui::Rounding::same(radius::CONTROL);
 
@@ -770,14 +817,14 @@ mod tests {
         assert_eq!(ThemeMode::default(), ThemeMode::Tidepool);
         assert_eq!(ThemeMode::from_storage_str("tidepool"), ThemeMode::Tidepool);
         let t = ThemeMode::Tidepool.theme();
-        assert_eq!(t.substrate, egui::Color32::from_rgb(0x0B, 0x1D, 0x22));
-        assert_eq!(t.bg, egui::Color32::from_rgb(0x10, 0x26, 0x2C));
-        assert_eq!(t.surface_bg, egui::Color32::from_rgb(0x14, 0x31, 0x3A));
-        assert_eq!(t.elevated_bg, egui::Color32::from_rgb(0x1B, 0x3D, 0x47));
-        assert_eq!(t.accent, egui::Color32::from_rgb(0xF0, 0xB6, 0x46));
-        assert_eq!(t.text, egui::Color32::from_rgb(0xE4, 0xF0, 0xEE));
-        assert_eq!(t.text_muted, egui::Color32::from_rgb(0x8F, 0xB0, 0xB0));
-        assert_eq!(t.selection, egui::Color32::from_rgb(0x2E, 0x5F, 0x6B));
+        assert_eq!(t.substrate, egui::Color32::from_rgb(0x04, 0x13, 0x1A));
+        assert_eq!(t.bg, egui::Color32::from_rgb(0x09, 0x21, 0x2B));
+        assert_eq!(t.surface_bg, egui::Color32::from_rgb(0x0D, 0x2B, 0x37));
+        assert_eq!(t.elevated_bg, egui::Color32::from_rgb(0x15, 0x3C, 0x4C));
+        assert_eq!(t.accent, egui::Color32::from_rgb(0xFF, 0xB5, 0x3D));
+        assert_eq!(t.text, egui::Color32::from_rgb(0xEE, 0xF8, 0xF6));
+        assert_eq!(t.text_muted, egui::Color32::from_rgb(0x9C, 0xC2, 0xC3));
+        assert_eq!(t.selection, egui::Color32::from_rgb(0x1F, 0x5A, 0x70));
         assert_eq!(t.opacity, 1.0);
     }
 
@@ -848,6 +895,66 @@ mod tests {
         assert_eq!(style.spacing.item_spacing, egui::vec2(6.0, 4.0));
         assert_eq!(style.spacing.button_padding, egui::vec2(8.0, 4.0));
         assert_eq!(style.visuals.window_rounding, egui::Rounding::same(radius::MODAL));
+    }
+
+    /// Botones nítidos: egui 0.27 no alinea los rectángulos a la grilla de
+    /// píxeles, así que un contorno de 1 px cae entre dos píxeles y se ve
+    /// doble y desparejo. Los controles en reposo, en hover y abiertos no
+    /// llevan contorno fino: el relleno es lo que los separa del fondo, y
+    /// los campos de texto son un "pozo" más oscuro que el panel.
+    #[test]
+    fn botones_sin_contorno_fino_y_con_relleno_visible() {
+        let ctx = egui::Context::default();
+        for mode in ThemeMode::ALL {
+            let t = mode.theme();
+            apply_visuals(&ctx, &t);
+            let style = ctx.style();
+            let w = &style.visuals.widgets;
+            for (estado, v) in [("inactive", &w.inactive), ("hovered", &w.hovered), ("open", &w.open)] {
+                assert_eq!(v.bg_stroke, egui::Stroke::NONE, "{:?}: {estado} sin contorno", mode);
+            }
+            for (fondo, bg) in [("substrate", t.substrate), ("surface_bg", t.surface_bg)] {
+                let r = contrast_ratio(w.inactive.weak_bg_fill, bg);
+                assert!(r >= 1.2, "{:?}: botón sobre {fondo} mide {r:.2}, mínimo 1.2", mode);
+            }
+            let hover = contrast_ratio(w.hovered.weak_bg_fill, w.inactive.weak_bg_fill);
+            assert!(hover >= 1.2, "{:?}: el hover mide {hover:.2} contra reposo", mode);
+            let pozo = contrast_ratio(style.visuals.extreme_bg_color, t.surface_bg);
+            // 1.1: en Dark y Monokai el panel ya es casi negro y ningún
+            // tono más oscuro llega a 1.2.
+            assert!(pozo >= 1.1, "{:?}: el campo de texto mide {pozo:.2} contra el panel", mode);
+            let texto = contrast_ratio(t.text, style.visuals.extreme_bg_color);
+            assert!(texto >= 7.0, "{:?}: texto en campos mide {texto:.2}", mode);
+        }
+    }
+
+    /// Un rectángulo ajustado a píxeles físicos y achicado medio trazo
+    /// deja el contorno entero dentro de píxeles, sin borde difuso.
+    #[test]
+    fn crisp_stroke_rect_cae_en_pixeles_enteros() {
+        let r = egui::Rect::from_min_max(egui::pos2(10.3, 4.6), egui::pos2(57.8, 30.2));
+        assert_eq!(
+            snap_rect_to_pixels(r, 1.0),
+            egui::Rect::from_min_max(egui::pos2(10.0, 5.0), egui::pos2(58.0, 30.0))
+        );
+        assert_eq!(
+            crisp_stroke_rect(r, 1.0, 1.0),
+            egui::Rect::from_min_max(egui::pos2(10.5, 5.5), egui::pos2(57.5, 29.5))
+        );
+        assert_eq!(
+            crisp_stroke_rect(r, 1.0, 2.0),
+            egui::Rect::from_min_max(egui::pos2(11.0, 5.0), egui::pos2(57.5, 29.5))
+        );
+    }
+
+    /// Un trazo de ancho impar (en píxeles) se centra en el píxel; uno par
+    /// cae sobre el borde entre píxeles.
+    #[test]
+    fn crisp_point_centra_trazos_impares_en_el_pixel() {
+        let p = egui::pos2(20.2, 7.9);
+        assert_eq!(crisp_point(p, 1.0, 1.0), egui::pos2(20.5, 7.5));
+        assert_eq!(crisp_point(p, 2.0, 1.0), egui::pos2(20.0, 8.0));
+        assert_eq!(crisp_point(p, 1.0, 2.0), egui::pos2(20.0, 8.0));
     }
 
     /// Temas de extensiones: cada tema instalado tiene su propio

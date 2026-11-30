@@ -30,19 +30,27 @@ pub fn title_bar_icon_button(
         } else {
             theme.badge_bg
         };
-        ui.painter().rect_filled(rect, 0.0, bg);
+        let ppp = ui.ctx().pixels_per_point();
+        ui.painter()
+            .rect_filled(crate::theme::snap_rect_to_pixels(rect, ppp), 0.0, bg);
     }
 
+    // Íconos nítidos: el centro cae en el medio de un píxel y las líneas
+    // rectas miden 1 px, así cada trazo horizontal o vertical ocupa un
+    // solo píxel en vez de repartirse entre dos. Las diagonales y el
+    // círculo usan un trazo algo más grueso para igualar el peso visual.
     let stroke_color = theme.text;
-    let stroke = egui::Stroke::new(1.2_f32, stroke_color);
-    let center = rect.center();
+    let ppp = ui.ctx().pixels_per_point();
+    let stroke = egui::Stroke::new(1.0_f32, stroke_color);
+    let diag = egui::Stroke::new(1.2_f32, stroke_color);
+    let center = crate::theme::crisp_point(rect.center(), 1.0, ppp);
     let painter = ui.painter();
 
     match icon {
         TitleBarIcon::Close => {
             let h = 4.5;
-            painter.line_segment([center + egui::vec2(-h, -h), center + egui::vec2(h, h)], stroke);
-            painter.line_segment([center + egui::vec2(-h, h), center + egui::vec2(h, -h)], stroke);
+            painter.line_segment([center + egui::vec2(-h, -h), center + egui::vec2(h, h)], diag);
+            painter.line_segment([center + egui::vec2(-h, h), center + egui::vec2(h, -h)], diag);
         }
         TitleBarIcon::Minimize => {
             painter.line_segment(
@@ -51,13 +59,14 @@ pub fn title_bar_icon_button(
             );
         }
         TitleBarIcon::Maximize => {
-            let square = egui::Rect::from_center_size(center, egui::vec2(9.0, 9.0));
+            // Lado par: con el centro en medio píxel, los bordes también.
+            let square = egui::Rect::from_center_size(center, egui::vec2(10.0, 10.0));
             painter.rect_stroke(square, 0.0, stroke);
         }
         TitleBarIcon::Restore => {
             // El ícono clásico de "restaurar": dos ventanas superpuestas.
             let back = egui::Rect::from_center_size(center + egui::vec2(2.0, -2.0), egui::vec2(8.0, 8.0));
-            let front = egui::Rect::from_center_size(center + egui::vec2(-1.5, 1.5), egui::vec2(8.0, 8.0));
+            let front = egui::Rect::from_center_size(center + egui::vec2(-2.0, 2.0), egui::vec2(8.0, 8.0));
             painter.rect_stroke(back, 0.0, stroke);
             // Tapamos la parte de atrás que "taparía" la ventana de
             // adelante, para que se vea como dos ventanas de verdad
@@ -68,7 +77,7 @@ pub fn title_bar_icon_button(
         TitleBarIcon::Update => {
             // Círculo abierto arriba + flecha hacia arriba: el glifo de
             // "actualizar", en trazos vectoriales como el resto.
-            painter.circle_stroke(center + egui::vec2(0.0, 1.0), 6.5, stroke);
+            painter.circle_stroke(center + egui::vec2(0.0, 1.0), 6.5, diag);
             painter.line_segment(
                 [
                     center + egui::vec2(0.0, 3.5),

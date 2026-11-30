@@ -865,9 +865,11 @@ impl EditorApp {
                             );
                         }
                         if response.has_focus() {
+                            // Anillo de 2 px alineado a píxeles (sin borde difuso).
+                            let ppp = ui.ctx().pixels_per_point();
                             ui.painter().rect_stroke(
-                                rect.expand(1.0),
-                                egui::Rounding::same(crate::theme::radius::CONTROL),
+                                crate::theme::crisp_stroke_rect(rect.expand(2.0), 2.0, ppp),
+                                egui::Rounding::same(crate::theme::radius::CONTROL + 1.0),
                                 egui::Stroke::new(2.0_f32, theme.accent),
                             );
                         }
@@ -3707,7 +3709,11 @@ impl eframe::App for EditorApp {
                             self.cargo.active_tab = 2;
                             self.start_debugging();
                         }
-                        if ui.button("▶ Run").on_hover_text("Run cargo run (F5)").clicked() {
+                        // Run es la acción principal: relleno de acento.
+                        if crate::ui_components::primary_button(ui, &theme, "▶ Run")
+                            .on_hover_text("Run cargo run (F5)")
+                            .clicked()
+                        {
                             self.run_cargo(karkinos_core::cargo::CargoAction::Run);
                         }
 
